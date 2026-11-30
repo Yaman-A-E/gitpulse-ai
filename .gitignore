@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- GitPulse AI ---
+# Local secrets: only the template is versioned.
+.env.*
+!.env.example
+# GitPulse database backups (DEPLOYMENT.md §6.3)
+backups/
+*.dump

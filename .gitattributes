@@ -1,0 +1,4 @@
+# Normalise line endings so Windows and macOS produce identical Git trees.
+* text=auto eol=lf
+*.png binary
+*.ico binary

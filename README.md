@@ -1,2 +1,234 @@
-# gitpulse-ai
-AI-powered GitHub repository analytics and development insights platform.
+# GitPulse AI
+
+**Yapay Zekâ Destekli GitHub Proje Geliştirme ve Analiz Platformu**  
+*Evidence-based GitHub development intelligence and reporting*
+
+GitPulse AI, **herkese açık GitHub repository'lerinin** geliştirme geçmişini analiz etmek için tasarlanmış, Python tabanlı bir web uygulamasıdır. Commit, pull request (PR) ve issue kayıtlarını GitHub REST API aracılığıyla toplar; bu olaylardan ölçülebilir geliştirme sinyalleri, kaynaklı yapay zekâ yanıtları ve kalıcı dönemsel raporlar üretir.
+
+> **Proje durumu:** Bu README, [nihai mimari](ARCHITECTURE.md) ve [gereksinimlerin](docs/REQUIREMENTS.md) tarif ettiği **hedef ürünü** açıklar. Özelliklerin yalnızca bu dosyada yazılması, kodlandığı veya test edildiği anlamına gelmez. Çalışan uygulamanın kurulum/test durumu geliştirme tamamlandığında doğrulanarak güncellenmelidir.
+
+## Neden GitPulse AI?
+
+GitHub, commit geçmişi, PR/issue takibi ve çeşitli aktivite grafikleri sunar. GitHub Copilot da bazı kod ve repository sorularını cevaplayabilir. GitPulse AI'ın odağı, bu özellikleri yalnızca tekrar etmek değildir:
+
+- **Değişikliklerin bağlamı:** Belirli bir dönemdeki commit, PR ve issue kayıtlarını kanıtlanabilir bağlantılarla bir arada incelemek.
+- **Kanıta dayalı sohbet:** “Bu ay kimlik doğrulamada neler değişti?” gibi soruları, ilgili GitHub kayıtlarına bağlantı vererek cevaplamak.
+- **Açıklanabilir sağlık sinyalleri:** Uzun süredir bekleyen PR veya hareketsiz issue gibi durumları, kullanılan kural ve eşikle birlikte göstermek.
+- **Kalıcı gelişim raporları:** Belirli dönem için üretilen analiz ve AI anlatısını bir anlık görüntü olarak kaydetmek, sonra aynı sürümü açabilmek ve Markdown olarak dışa aktarmak.
+
+Bu proje yeni bir kod yazma ajanı, otomatik güvenlik denetçisi veya geliştirici performans puanlama sistemi değildir. Bir değişikliğin gerekçesi mevcut kayıtlardan doğrulanamıyorsa sistem bunu açıkça belirtir.
+
+## Temel işlevler
+
+| Alan | Hedef davranış |
+|---|---|
+| Repository yönetimi | `owner/repo` ya da GitHub URL'siyle birden çok public repository tanımlama ve seçme |
+| Veri eşitleme | Varsayılan branch commit'leri, PR'ler ve gerçek issue'ları kontrollü, sayfalı ve salt-okunur çekme |
+| Senkronizasyon durumu | Başarı, kısmi veri, hata, güncellik, ilerleme ve son senkronizasyon bilgisi |
+| Dashboard | Tarih filtresi, commit/PR/issue metrikleri ve Chart.js zaman grafikleri |
+| Change timeline | Commit, PR, issue olayları ve doğrulanmış ilişkiler ile kaynak bağlantıları |
+| Development Health | Açıkça tanımlanmış eşiklere bağlı dikkat sinyalleri |
+| Dönem karşılaştırması | Aynı repository'nin eşit uzunluktaki iki dönemini karşılaştırma |
+| AI Assistant | İlgili kayıtları seçip kaynak ID'lerini doğrulayan doğal dilde soru-cevap |
+| Chat geçmişi | Repository bağlamı korunarak geçmiş oturumları ve mesajları saklama |
+| Evolution Reports | Kaynaklı dönem raporu üretme, değişmez snapshot, arşiv ve `.md` dışa aktarma |
+| Hata durumları | Boş veri, sınır dolması, API kesintisi, eksik LLM yapılandırması ve kısmi sonuçları açık gösterme |
+
+**Veri kapsamı:** Varsayılan senkronizasyon penceresi 90 gündür; GitHub API ve uygulama limitleri geçerlidir. Sistemin görmediği geçmiş, eksiksiz incelenmiş gibi sunulmaz. Güncel açık PR/issue durumu geçmiş bir tarihin kesin anlık fotoğrafı olarak yorumlanmaz.
+
+## Nasıl çalışır?
+
+```mermaid
+flowchart TB
+    U[Tarayıcı: Dashboard / Timeline / Chat / Reports]
+    F[FastAPI: aynı origin üzerinden HTML ve REST API]
+    G[GitHub REST API - salt okunur]
+    S[Sync ve normalizasyon servisleri]
+    DB[(GitPulse PostgreSQL 16)]
+    A[Deterministik Analytics / Health]
+    E[Kanıt seçimi ve kaynak doğrulama]
+    L[GroqCloud / approved LLM API]
+    R[Değişmez rapor snapshot'ı]
+
+    U <--> F
+    F --> S --> G
+    S --> DB
+    F --> A --> DB
+    F --> E --> DB
+    E --> L
+    L --> E
+    F --> R --> DB
+```
+
+1. Kullanıcı public bir GitHub repository'sini seçer veya ekler.
+2. Backend GitHub REST API'den kayıtları getirir, doğrular ve PostgreSQL'e idempotent biçimde kaydeder.
+3. Python servisleri istatistikleri, zaman çizelgesini ve kural temelli sinyalleri hesaplar.
+4. AI sorularında önce ilgili kayıtlar bulunur; LLM yalnızca seçilen kanıtları yorumlar. Kaynak bağlantılarını model değil backend oluşturur.
+5. Raporlar belirli veri kesitiyle saklanır; sonraki senkronizasyonlar eski raporların içeriğini sessizce değiştirmez.
+
+## Teknoloji yığını
+
+| Katman | Teknoloji |
+|---|---|
+| Backend | Python 3.12, FastAPI, Pydantic |
+| ORM / migration | SQLAlchemy 2, Alembic, psycopg 3 |
+| Veritabanı | Ayrı GitPulse PostgreSQL 16 container'ı |
+| Arayüz | HTML5, CSS3, vanilla JavaScript, Chart.js |
+| GitHub verileri | GitHub REST API, public/salt-okunur |
+| AI | Sunucu tarafında varsayılan GroqCloud (`openai/gpt-oss-20b`); OpenAI yalnız açık seçimle opsiyonel |
+| Kanıt bulma | PostgreSQL araması ve deterministik filtreleme |
+| Test | pytest; API, DB, AI, güvenlik ve E2E testleri |
+| Yerel işletim | Docker Compose, localhost |
+
+Mimari, **modüler monolit** olarak tasarlanmıştır: `api`, `domain`, `db`, `services`, `integrations` ve `web` modülleri açık sorumluluklara sahiptir. Bu proje için mikroservis, Redis, Celery, vektör veritabanı, yerel LLM, GitHub'a yazma izni veya Git clone işlemi gerekli değildir.
+
+## Güvenlik ve çalışma sınırları
+
+> **Kritik:** Aynı bilgisayarda başka Docker/PostgreSQL uygulamaları bulunabilir. GitPulse kurulumu bu uygulamaların container'larını, veritabanlarını, volume'lerini, ağlarını, portlarını, dosyalarını veya sırlarını değiştirmemelidir.
+
+- Compose proje adı: **`gitpulse-ai`**; servisler: **`backend`**, **`db`**.
+- Veritabanı: **`gitpulse_db`**, kullanıcı: **`gitpulse_user`**; ayrı Compose-scoped volume.
+- Web erişimi: yalnız **`127.0.0.1:8001`** (port boşsa); PostgreSQL host'a port açmaz.
+- Her Docker veya DB mutasyonu öncesinde mutasyonsuz **`scripts/check_isolation.py`** kontrolü ve ilgili kaynakların sahiplik doğrulaması zorunludur.
+- Kaynak çakışması veya sahiplik belirsizliğinde **FAIL-CLOSED**: işlem durur, diğer uygulama üzerinde otomatik düzeltme yapılmaz.
+- `.env`, API token'ları ve veritabanı parolaları Git'e, frontend'e, raporlara veya loglara yazılmaz.
+- Global `DATABASE_URL` kullanılmaz; DB bağlantısı yalnız GitPulse'a ait `GITPULSE_DB_*` ayarlarından, iç ağdaki `db:5432` hedefine kurulur. Başka projenin PostgreSQL servisine veya host PostgreSQL'ine bağlanmak yasaktır.
+- Toplu Docker temizlik/silme komutları ve başka projeye yönelen migration kesinlikle kullanılmaz.
+
+**Önemli:** Docker Compose ayrımı mantıksal izolasyon sağlar; aynı host'un CPU, bellek, disk ve Docker daemon'u paylaşılmaya devam eder. Ayrıntılı güvenli işletim sözleşmesi [DEPLOYMENT.md](docs/DEPLOYMENT.md) içindedir.
+
+## Kurulum ve yerel çalıştırma
+
+Aşağıdaki akış, uygulama dosyaları geliştirildikten ve gerekli kontroller uygulandıktan sonra geçerlidir; yalnız dokümanların bulunması çalıştırılabilir sistem olduğu anlamına gelmez.
+
+**Önkoşullar:** Docker Engine / Docker Desktop ve Compose, GitPulse kaynakları için boş bir localhost portu, GitHub API erişimi; AI özellikleri için geçerli Groq API anahtarı (OpenAI opsiyonu seçildiyse ilgili anahtar). Kullanılacak modelin adı ayrıca yapılandırılır.
+
+1. Repository kökünde çalıştığınızı doğrulayın; başka projenin dizininden işlem başlatmayın.
+2. `.env.example` şablonundan **yalnız GitPulse kökünde** `.env` oluşturun. Eşsiz `GITPULSE_DB_PASSWORD` belirleyin; `LLM_PROVIDER=groq`, `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=openai/gpt-oss-20b` ve `GROQ_API_KEY` değerlerini ayarlayın. OpenAI sağlayıcısı yalnız açıkça seçilirse ilgili anahtarı kullanın. `GITHUB_TOKEN` public API kullanım limitlerini yönetmek için önerilir.
+3. İlk olarak yalnız okuma yapan kontrolü çalıştırın:
+
+   ```bash
+   python scripts/check_isolation.py
+   ```
+
+4. Kontrol **PASS** döndürdüyse ve kaynak sahipliği doğrulandıysa **yalnız GitPulse** bileşenlerini başlatın:
+
+   ```bash
+   docker compose -p gitpulse-ai -f compose.yaml --project-directory . up --build -d
+   ```
+
+5. Aynı güvenlik kapısı sağlanmışken `docs/DEPLOYMENT.md` içindeki **GitPulse hedefli ve DB kimliği doğrulanmış** Alembic migration sürecini uygulayın. Migration komutunun ayrıntıları orada tanımlıdır; rastgele host PostgreSQL'e bağlanmayın.
+6. Uygulamanın `http://127.0.0.1:8001` ve `http://127.0.0.1:8001/api/health` adreslerini kontrol edin. Port, GitPulse yapılandırmasında güvenle değiştirilmişse gerçek seçili localhost portunu kullanın.
+
+Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker compose down -v`, `docker volume prune`, `docker system prune` veya başka projenin container'ını durdurma** çözüm değildir.
+
+İzolasyon kontrolü henüz uygulanmamışsa Docker tarafındaki kurulum/çalıştırma adımlarına geçmeyin. Geliştirme aşamasında Docker gerektirmeyen statik ve mock testleri çalıştırılabilir.
+
+### Geliştirici ortamı (mevcut aşama)
+
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama ve `GET /api/health` uç noktası bulunur. Veritabanı katmanı henüz eklenmediği için `/api/health` bilinçli olarak `503` (`code=DATABASE_UNAVAILABLE`, `details.reason=not_configured`) döner. Docker yapılandırması ve izolasyon kontrolü (`compose.yaml`, `scripts/check_isolation.py`) henüz yoktur; yukarıdaki Docker adımları şu an uygulanamaz.
+
+Docker gerektirmeyen yerel geliştirme ve test (Python 3.12):
+
+```bash
+python3.12 -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1   macOS/Linux: source .venv/bin/activate
+python -m pip install --require-hashes -r requirements-dev.lock
+python -m pip install --no-deps -e .
+python -m pytest
+python -m ruff check .
+python -m ruff format --check .
+python -m mypy
+python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8001
+```
+
+- `127.0.0.1:8001` başka bir uygulama tarafından kullanılıyorsa o uygulamayı durdurmayın; boş başka bir localhost portu seçin.
+- Ortamda global `DATABASE_URL` tanımlıysa uygulama güvenlik nedeniyle başlamaz ve değişkenin nasıl kaldırılacağını açıklar.
+- Testler ağ, veritabanı veya Docker kullanmaz; gerçek `.env` dosyasını okumaz.
+
+## API'ye genel bakış
+
+FastAPI aynı origin'de `/api` altında 17 endpoint sunacak şekilde tanımlanmıştır:
+
+- Repository ekleme, listeleme ve ayrıntı: `POST/GET /api/repositories`, `GET /api/repositories/{id}`.
+- Senkronizasyon: `POST /api/repositories/{id}/sync`, `GET /api/sync-runs/{id}`.
+- Analiz: `GET /api/repositories/{id}/overview`, `/timeline`, `/health-signals`, `/compare`.
+- AI sohbet: `POST /api/repositories/{id}/chat`, sohbet oturumları ve mesaj geçmişi.
+- Raporlar: oluşturma, listeleme, ayrıntı görüntüleme ve `/api/reports/{id}/export.md`.
+- Sağlık: `GET /api/health`.
+
+Tam JSON sözleşmeleri, tarih semantiği, `DataCoverage`, hata kodları ve endpoint listesi için [API_CONTRACT.md](docs/API_CONTRACT.md) esas alınmalıdır.
+
+## Proje yapısı
+
+```text
+gitpulse-ai/
+├── README.md
+├── ARCHITECTURE.md
+├── Dockerfile
+├── compose.yaml
+├── .env.example
+├── pyproject.toml
+├── requirements.lock
+├── requirements-dev.lock
+├── alembic.ini
+├── app/
+│   ├── main.py
+│   ├── api/
+│   ├── core/
+│   ├── domain/
+│   ├── db/
+│   ├── integrations/
+│   ├── schemas/
+│   ├── services/
+│   └── web/
+├── migrations/
+├── scripts/check_isolation.py
+├── tests/
+└── docs/
+    ├── REQUIREMENTS.md
+    ├── WORK_PACKAGES.md
+    ├── DEVELOPMENT_RULES.md
+    ├── DATABASE_SCHEMA.md
+    ├── API_CONTRACT.md
+    ├── AI_AND_EVIDENCE.md
+    ├── TEST_PLAN.md
+    └── DEPLOYMENT.md
+```
+
+`app/`, `migrations/`, `tests/`, `Dockerfile`, `compose.yaml`, `.env.example` ve `scripts/check_isolation.py` hedef uygulama geliştirilirken oluşturulacak dosyalardır. Doküman seti, bu dosyaların mevcut olduğu anlamına gelmez.
+
+## Test ve tamamlanma ölçütü
+
+Çalışan ürünün kabulü için [WORK_PACKAGES.md](docs/WORK_PACKAGES.md) içindeki **WP-01–WP-28** tamamlanmalı ve [TEST_PLAN.md](docs/TEST_PLAN.md) içindeki testler doğrulanmalıdır.
+
+- Python/analitik birim testleri; API yanıt ve hata sözleşmesi testleri.
+- GitHub API sayfalama, rate limit, kısmi veri, nullable kayıtlar ve tekrar senkronizasyon testleri.
+- AI için kaynak ID doğrulaması, yetersiz kanıt, prompt injection ve yanlış kaynak üretimi testleri.
+- Ayrı GitPulse test veritabanıyla migration/transaction/immutable rapor testleri.
+- Tarayıcı kabul akışları: repository → sync → dashboard/timeline/compare → AI sohbet → rapor → arşiv → Markdown export.
+- Docker öncesi ve sonrası **başka projelerde değişiklik yapılmadığının** kaynak sahipliği ve durum bazında doğrulanması.
+
+`PASS`, `FAIL`, `BLOCKED` ve `NOT_RUN` ayrı statülerdir. Çalıştırılmamış canlı GitHub/LLM testi veya doğrulanmamış Docker izolasyonu **başarılı test diye raporlanmaz**.
+
+## Geliştirici dokümantasyonu
+
+| Belge | Ne için okunur? |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Mimari kararlar ve ürün sınırları |
+| [REQUIREMENTS.md](docs/REQUIREMENTS.md) | Fonksiyonlar ve kabul kriterleri |
+| [WORK_PACKAGES.md](docs/WORK_PACKAGES.md) | 28 teknik teslimat ve bağımlılıkları |
+| [DEVELOPMENT_RULES.md](docs/DEVELOPMENT_RULES.md) | Kodlama ve güvenlik kuralları |
+| [DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) | Veri modeli, kısıtlar ve migration |
+| [API_CONTRACT.md](docs/API_CONTRACT.md) | 17 REST API endpoint'inin sözleşmesi |
+| [AI_AND_EVIDENCE.md](docs/AI_AND_EVIDENCE.md) | LLM, kanıt ve kaynak doğrulaması |
+| [TEST_PLAN.md](docs/TEST_PLAN.md) | Test matrisi ve kabul planı |
+| [DEPLOYMENT.md](docs/DEPLOYMENT.md) | İzolasyon kontrollü işletim talimatı |
+
+## Lisans ve katkı
+
+Bu depoda bir `LICENSE` dosyası bulunmadığı sürece açık kaynak lisansı verildiği varsayılmamalıdır. GitHub repository'sinin public olması tek başına yeniden kullanım lisansı anlamına gelmez. Katkılarda güvenli geliştirme ve ilgili dokümantasyon sözleşmeleri esas alınır.
+
+## Geliştirme durumuna ilişkin not
+
+Bu README, proje hedeflerini ve planlanan kurulum yöntemini tanımlar. Bir özellik yalnızca kaynak kod ve testlerle doğrulandığında tamamlanmış sayılır. Projenin farklı aşamalarında ilgili doğrulama sonuçları esas alınmalıdır.
