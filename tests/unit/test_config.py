@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from app.core.config import (
+    COMPOSE_ONLY_ENV_VARS,
     DEFAULT_LLM_MODEL,
     LLM_BASE_URL_ALLOWLIST,
     LLMProvider,
@@ -86,8 +87,9 @@ def test_env_example_is_complete_and_valid() -> None:
         for line in example.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.lstrip().startswith("#")
     }
-    assert keys <= set(Settings.model_fields), keys - set(Settings.model_fields)
-    assert set(Settings.model_fields) <= keys, set(Settings.model_fields) - keys
+    known = set(Settings.model_fields) | set(COMPOSE_ONLY_ENV_VARS)
+    assert keys <= known, keys - known
+    assert known <= keys, known - keys
     s = load_settings(environ={}, env_file=example)
     assert not s.database_password_configured  # placeholder is not a real secret
     assert not s.ai_configured

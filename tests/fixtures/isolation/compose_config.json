@@ -1,0 +1,167 @@
+{
+  "name": "gitpulse-ai",
+  "networks": {
+    "default": {
+      "ipam": {},
+      "labels": {
+        "ai.gitpulse.instance": "0123456789abcdef0123456789abcdef",
+        "ai.gitpulse.project": "gitpulse-ai"
+      },
+      "name": "gitpulse-ai_default"
+    }
+  },
+  "services": {
+    "backend": {
+      "build": {
+        "context": "__GITPULSE_ROOT__",
+        "dockerfile": "Dockerfile",
+        "labels": {
+          "ai.gitpulse.instance": "0123456789abcdef0123456789abcdef",
+          "ai.gitpulse.project": "gitpulse-ai"
+        }
+      },
+      "command": null,
+      "depends_on": {
+        "db": {
+          "condition": "service_healthy",
+          "required": true
+        }
+      },
+      "deploy": {
+        "placement": {},
+        "resources": {
+          "limits": {
+            "cpus": 1,
+            "memory": "536870912"
+          }
+        }
+      },
+      "entrypoint": null,
+      "environment": {
+        "GITHUB_API_VERSION": "2026-03-10",
+        "GITHUB_TOKEN": "",
+        "GITPULSE_AI_MAX_RETRY": "1",
+        "GITPULSE_DB_HOST": "db",
+        "GITPULSE_DB_NAME": "gitpulse_db",
+        "GITPULSE_DB_PASSWORD": "fake-db-p@ss:w/rd%for-tests",
+        "GITPULSE_DB_PORT": "5432",
+        "GITPULSE_DB_USER": "gitpulse_user",
+        "GITPULSE_LLM_CONCURRENCY": "1",
+        "GITPULSE_LLM_MAX_INPUT_TOKENS": "3500",
+        "GITPULSE_LLM_MAX_OUTPUT_TOKENS": "768",
+        "GITPULSE_LLM_SOFT_TPM_BUDGET": "6000",
+        "GITPULSE_LLM_TIMEOUT_SECONDS": "30",
+        "GITPULSE_LOG_LEVEL": "INFO",
+        "GITPULSE_MAX_COMMITS": "1000",
+        "GITPULSE_MAX_DATE_RANGE_DAYS": "366",
+        "GITPULSE_MAX_DIFF_COMMITS": "3",
+        "GITPULSE_MAX_EVIDENCE": "25",
+        "GITPULSE_MAX_EVIDENCE_CHARS": "30000",
+        "GITPULSE_MAX_ISSUES": "500",
+        "GITPULSE_MAX_PRS": "500",
+        "GITPULSE_SYNC_DAYS": "90",
+        "GROQ_API_KEY": "",
+        "LLM_BASE_URL": "https://api.groq.com/openai/v1",
+        "LLM_MODEL": "openai/gpt-oss-20b",
+        "LLM_PROVIDER": "groq",
+        "OPENAI_API_KEY": ""
+      },
+      "image": "gitpulse-ai-backend:local",
+      "labels": {
+        "ai.gitpulse.instance": "0123456789abcdef0123456789abcdef",
+        "ai.gitpulse.project": "gitpulse-ai"
+      },
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "networks": {
+        "default": null
+      },
+      "ports": [
+        {
+          "host_ip": "127.0.0.1",
+          "mode": "ingress",
+          "protocol": "tcp",
+          "published": "8001",
+          "target": 8000
+        }
+      ],
+      "restart": "unless-stopped"
+    },
+    "db": {
+      "command": null,
+      "deploy": {
+        "placement": {},
+        "resources": {
+          "limits": {
+            "cpus": 1,
+            "memory": "1073741824"
+          }
+        }
+      },
+      "entrypoint": null,
+      "environment": {
+        "POSTGRES_DB": "gitpulse_db",
+        "POSTGRES_PASSWORD": "fake-db-p@ss:w/rd%for-tests",
+        "POSTGRES_USER": "gitpulse_user"
+      },
+      "healthcheck": {
+        "interval": "5s",
+        "retries": 10,
+        "test": [
+          "CMD-SHELL",
+          "pg_isready -U gitpulse_user -d gitpulse_db"
+        ],
+        "timeout": "3s"
+      },
+      "image": "postgres:16.16-trixie@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a",
+      "labels": {
+        "ai.gitpulse.instance": "0123456789abcdef0123456789abcdef",
+        "ai.gitpulse.project": "gitpulse-ai"
+      },
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "networks": {
+        "default": null
+      },
+      "restart": "unless-stopped",
+      "volumes": [
+        {
+          "source": "gitpulse_pgdata",
+          "target": "/var/lib/postgresql/data",
+          "type": "volume",
+          "volume": {}
+        }
+      ]
+    }
+  },
+  "volumes": {
+    "gitpulse_pgdata": {
+      "labels": {
+        "ai.gitpulse.instance": "0123456789abcdef0123456789abcdef",
+        "ai.gitpulse.project": "gitpulse-ai"
+      },
+      "name": "gitpulse-ai_gitpulse_pgdata"
+    }
+  },
+  "x-gitpulse-labels": {
+    "ai.gitpulse.instance": "0123456789abcdef0123456789abcdef",
+    "ai.gitpulse.project": "gitpulse-ai"
+  },
+  "x-gitpulse-logging": {
+    "driver": "json-file",
+    "options": {
+      "max-file": "3",
+      "max-size": "10m"
+    }
+  }
+}

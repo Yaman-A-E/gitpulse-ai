@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama ve `GET /api/health` uç noktası bulunur. Veritabanı katmanı henüz eklenmediği için `/api/health` bilinçli olarak `503` (`code=DATABASE_UNAVAILABLE`, `details.reason=not_configured`) döner. Docker yapılandırması ve izolasyon kontrolü (`compose.yaml`, `scripts/check_isolation.py`) henüz yoktur; yukarıdaki Docker adımları şu an uygulanamaz.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`) ve salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`) bulunur. Veritabanı bağlantı katmanı ve migration henüz eklenmediği için `/api/health` bilinçli olarak `503` (`code=DATABASE_UNAVAILABLE`, `details.reason=not_configured`) döner; yukarıdaki 5. adım (migration) şu an uygulanamaz.
 
 Docker gerektirmeyen yerel geliştirme ve test (Python 3.12):
 
@@ -144,7 +144,31 @@ python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8001
 
 - `127.0.0.1:8001` başka bir uygulama tarafından kullanılıyorsa o uygulamayı durdurmayın; boş başka bir localhost portu seçin.
 - Ortamda global `DATABASE_URL` tanımlıysa uygulama güvenlik nedeniyle başlamaz ve değişkenin nasıl kaldırılacağını açıklar.
-- Testler ağ, veritabanı veya Docker kullanmaz; gerçek `.env` dosyasını okumaz.
+- Testler ağ, veritabanı veya Docker daemon'u kullanmaz; gerçek `.env` dosyasını okumaz. Docker CLI kuruluysa bir test, `compose.yaml` dosyasının sahte değerlerle `docker compose config` çıktısını (yalnız istemci tarafında, daemon olmadan) doğrular.
+
+### Docker ile çalıştırma (yalnız GitPulse kaynakları)
+
+1. `.env.example` dosyasını repo kökünde `.env` olarak kopyalayın. `GITPULSE_DB_PASSWORD` için benzersiz bir parola, `GITPULSE_INSTANCE_ID` için bir kez üretilen rastgele kimlik (`python -c "import secrets; print(secrets.token_hex(16))"`) ve GitHub'ın desteklediği bir `GITHUB_API_VERSION` girin. `GITPULSE_INSTANCE_ID` sonradan değiştirilmez: bütün GitPulse container, volume, ağ ve imajları bununla etiketlenir ve ön kontrol sahipliği bu etiketle kanıtlar.
+2. Her Docker komutundan önce ön kontrolü çalıştırın; sonuç `PASS` değilse Docker komutu çalıştırmayın:
+
+   ```bash
+   python scripts/check_isolation.py
+   ```
+
+   Çıkış kodları: `0` PASS, `1` FAIL, `2` BLOCKED (ör. Docker Desktop kapalı). Ön kontrol yalnız okur: Docker'ı başlatmaz, hiçbir kaynağı oluşturmaz/durdurmaz/silmez, başka container'ların ortam değişkenlerini okumaz ve `docker compose config` çıktısındaki sırları ekrana yazmaz. Yalnız yerel Docker Desktop bağlantılarına güvenir.
+3. `PASS` sonrası yalnız GitPulse servislerini başlatın ve durdurun:
+
+   ```bash
+   docker compose -p gitpulse-ai -f compose.yaml --project-directory . up --build -d
+   docker compose -p gitpulse-ai -f compose.yaml --project-directory . ps
+   docker compose -p gitpulse-ai -f compose.yaml --project-directory . stop
+   ```
+
+   `stop` veriyi silmez. `down -v`, `--remove-orphans`, `prune` ve başka projeye yönelik komutlar kullanılmaz.
+4. `8001` doluysa `.env` içinde boş başka bir `GITPULSE_HOST_PORT` (1024–65535) seçin ve ön kontrolü yeniden çalıştırın; portu kullanan uygulamayı durdurmayın.
+5. İsteğe bağlı: `python scripts/check_isolation.py --foreign-inventory` GitPulse dışı container/volume/ağ/imajların yalnız sayısını ve parmak izini (SHA-256) yazdırır. GitPulse işleminden önce ve sonra çalıştırıp karşılaştırarak başka projelerin kaynaklarının değişmediğini doğrulayabilirsiniz (adlar yazdırılmaz).
+
+Kaynak sınırları: backend 1 CPU / 512 MB, db 1 CPU / 1 GB; log dosyaları 10 MB × 3 ile sınırlıdır. Python ve PostgreSQL imajları sürüm + digest ile sabittir; backend ayrıcalıksız kullanıcıyla çalışır ve `.env` imaja kopyalanmaz.
 
 ## API'ye genel bakış
 
