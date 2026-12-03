@@ -34,6 +34,10 @@ FORBIDDEN_ENV_VARS: tuple[str, ...] = ("DATABASE_URL",)
 
 PLACEHOLDER_SECRETS = frozenset({"", "REPLACE_WITH_UNIQUE_SECRET", "CHANGE_ME_UNIQUE_PASSWORD"})
 
+# Variables in .env that only Docker Compose and scripts/check_isolation.py use. The
+# application ignores them (unknown keys are ignored by Settings).
+COMPOSE_ONLY_ENV_VARS: tuple[str, ...] = ("GITPULSE_INSTANCE_ID", "GITPULSE_HOST_PORT")
+
 
 class LLMProvider(StrEnum):
     GROQ = "groq"

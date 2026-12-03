@@ -1,0 +1,104 @@
+# GitPulse AI — yalnız bu projeye ait Docker Compose tanımı.
+#
+# Her Docker komutundan ÖNCE repo kökünde salt-okunur ön kontrolü çalıştırın:
+#     python scripts/check_isolation.py
+# Sonuç PASS değilse hiçbir Docker komutu çalıştırmayın.
+#
+# Komutlar her zaman proje adı, dosya ve dizin açıkça verilerek çalıştırılır:
+#     docker compose -p gitpulse-ai -f compose.yaml --project-directory . <komut>
+#
+# Kurallar (docs/DEPLOYMENT.md): container_name, external volume/network, host ağı,
+# privileged, Docker soketi ve bind mount kullanılmaz; PostgreSQL host'a port açmaz;
+# backend yalnız 127.0.0.1 üzerinden yayımlanır. Her kaynak, .env içindeki
+# GITPULSE_INSTANCE_ID ile etiketlenir; ön kontrol sahipliği bu etiketle doğrular.
+
+name: gitpulse-ai
+
+x-gitpulse-labels: &gitpulse-labels
+  ai.gitpulse.project: gitpulse-ai
+  ai.gitpulse.instance: "${GITPULSE_INSTANCE_ID:?GITPULSE_INSTANCE_ID .env dosyasinda tanimli olmali (bkz. .env.example)}"
+
+x-gitpulse-logging: &gitpulse-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      labels: *gitpulse-labels
+    image: gitpulse-ai-backend:local
+    labels: *gitpulse-labels
+    ports:
+      - "127.0.0.1:${GITPULSE_HOST_PORT:-8001}:8000"
+    environment:
+      GITPULSE_DB_HOST: db
+      GITPULSE_DB_PORT: "5432"
+      GITPULSE_DB_NAME: gitpulse_db
+      GITPULSE_DB_USER: gitpulse_user
+      GITPULSE_DB_PASSWORD: "${GITPULSE_DB_PASSWORD:?GITPULSE_DB_PASSWORD .env dosyasinda tanimli olmali}"
+      GITHUB_TOKEN: "${GITHUB_TOKEN:-}"
+      GITHUB_API_VERSION: "${GITHUB_API_VERSION:?GITHUB_API_VERSION .env dosyasinda tanimli olmali}"
+      LLM_PROVIDER: "${LLM_PROVIDER:-groq}"
+      GROQ_API_KEY: "${GROQ_API_KEY:-}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      LLM_BASE_URL: "${LLM_BASE_URL:-https://api.groq.com/openai/v1}"
+      LLM_MODEL: "${LLM_MODEL:?LLM_MODEL .env dosyasinda tanimli olmali}"
+      GITPULSE_LLM_TIMEOUT_SECONDS: "${GITPULSE_LLM_TIMEOUT_SECONDS:-30}"
+      GITPULSE_LLM_MAX_INPUT_TOKENS: "${GITPULSE_LLM_MAX_INPUT_TOKENS:-3500}"
+      GITPULSE_LLM_MAX_OUTPUT_TOKENS: "${GITPULSE_LLM_MAX_OUTPUT_TOKENS:-768}"
+      GITPULSE_LLM_SOFT_TPM_BUDGET: "${GITPULSE_LLM_SOFT_TPM_BUDGET:-6000}"
+      GITPULSE_LLM_CONCURRENCY: "${GITPULSE_LLM_CONCURRENCY:-1}"
+      GITPULSE_AI_MAX_RETRY: "${GITPULSE_AI_MAX_RETRY:-1}"
+      GITPULSE_SYNC_DAYS: "${GITPULSE_SYNC_DAYS:-90}"
+      GITPULSE_MAX_COMMITS: "${GITPULSE_MAX_COMMITS:-1000}"
+      GITPULSE_MAX_PRS: "${GITPULSE_MAX_PRS:-500}"
+      GITPULSE_MAX_ISSUES: "${GITPULSE_MAX_ISSUES:-500}"
+      GITPULSE_MAX_EVIDENCE: "${GITPULSE_MAX_EVIDENCE:-25}"
+      GITPULSE_MAX_EVIDENCE_CHARS: "${GITPULSE_MAX_EVIDENCE_CHARS:-30000}"
+      GITPULSE_MAX_DIFF_COMMITS: "${GITPULSE_MAX_DIFF_COMMITS:-3}"
+      GITPULSE_MAX_DATE_RANGE_DAYS: "${GITPULSE_MAX_DATE_RANGE_DAYS:-366}"
+      GITPULSE_LOG_LEVEL: "${GITPULSE_LOG_LEVEL:-INFO}"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging: *gitpulse-logging
+
+  db:
+    image: postgres:16.16-trixie@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    labels: *gitpulse-labels
+    environment:
+      POSTGRES_DB: gitpulse_db
+      POSTGRES_USER: gitpulse_user
+      POSTGRES_PASSWORD: "${GITPULSE_DB_PASSWORD:?GITPULSE_DB_PASSWORD .env dosyasinda tanimli olmali}"
+    volumes:
+      - gitpulse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gitpulse_user -d gitpulse_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+    logging: *gitpulse-logging
+
+volumes:
+  gitpulse_pgdata:
+    labels: *gitpulse-labels
+
+networks:
+  default:
+    labels: *gitpulse-labels

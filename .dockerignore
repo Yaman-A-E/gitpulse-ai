@@ -1,0 +1,7 @@
+# Yalnız izin verilenler imaj bağlamına girer; .env, .git, sanal ortam ve yerel
+# dosyalar hiçbir zaman Docker'a gönderilmez.
+*
+!app/
+!requirements.lock
+**/__pycache__
+**/*.pyc
