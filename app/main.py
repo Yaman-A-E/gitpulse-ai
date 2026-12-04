@@ -16,12 +16,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from starlette.concurrency import run_in_threadpool
 
+from app import __version__
 from app.api.health import router as health_router
 from app.core.config import Settings, load_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
 from app.db.session import Database
 from app.db.target import application_target
+from app.integrations.github_client import GitHubClient
 from app.services.system_status import (
     DatabaseHealthProbe,
     DatabaseProbe,
@@ -37,12 +39,15 @@ def create_app(
     settings: Settings | None = None,
     database_probe: DatabaseProbe | None = None,
     database: Database | None = None,
+    github_client: GitHubClient | None = None,
 ) -> FastAPI:
     """Build the FastAPI app. ``settings``, ``database`` and probes are injectable for tests.
 
     Without an injected probe or database, a guarded connection to the fixed GitPulse
     database is prepared when ``GITPULSE_DB_PASSWORD`` is configured (lazily: nothing
-    connects until startup verification or the first request).
+    connects until startup verification or the first request). The read-only GitHub
+    client is opened on startup and closed on shutdown; tests may inject one (for
+    example with a mock transport). It contacts GitHub only when a later feature asks.
     """
     resolved = settings if settings is not None else load_settings()
     configure_logging(resolved.GITPULSE_LOG_LEVEL, resolved.secret_values())
@@ -59,25 +64,30 @@ def create_app(
         probe = UnconfiguredDatabaseProbe()
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        if database is not None:
-            # Identity is verified on every new connection; this logs the result once.
-            await run_in_threadpool(database.verify_on_startup)
+    async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
+        client = github_client or GitHubClient.from_settings(resolved)
+        app_.state.github_client = client
         try:
+            if database is not None:
+                # Identity is verified on every new connection; this logs the result once.
+                await run_in_threadpool(database.verify_on_startup)
             yield
         finally:
+            await client.aclose()
+            app_.state.github_client = None
             if database is not None:
                 database.dispose()
 
     app = FastAPI(
         title="GitPulse AI",
-        version="0.1.0",
+        version=__version__,
         docs_url=None,
         redoc_url=None,
         lifespan=lifespan,
     )
     app.state.settings = resolved
     app.state.database = database
+    app.state.github_client = None
     app.state.system_status = SystemStatusService(probe)
 
     register_error_handlers(app)
@@ -90,6 +100,18 @@ def create_app(
             "llm_provider": resolved.LLM_PROVIDER.value,
             "ai_configured": resolved.ai_configured,
             "database_configured": database is not None,
+            "github_api_version": resolved.GITHUB_API_VERSION.value,
+            "github_token_configured": resolved.github_token_configured,
         },
     )
+    if not resolved.github_token_configured:
+        logger.warning(
+            "github_token_not_configured",
+            extra={
+                "detail": (
+                    "GITHUB_TOKEN tanımlı değil; public repository'ler GitHub'ın düşük anonim "
+                    "hız limitiyle (saatte 60 istek) okunur."
+                )
+            },
+        )
     return app

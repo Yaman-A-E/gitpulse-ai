@@ -885,10 +885,15 @@ def test_inconsistent_instance_labels_fail(scenario: Scenario) -> None:
     assert "PRE-06" in failed(scenario.run())
 
 
-@pytest.mark.parametrize("value", ["SET_VERIFIED_VERSION", "", "latest"])
-def test_github_api_version_must_be_a_dated_version(scenario: Scenario, value: str) -> None:
+@pytest.mark.parametrize("value", ["SET_VERIFIED_VERSION", "", "latest", "2025-01-01"])
+def test_github_api_version_must_be_a_supported_version(scenario: Scenario, value: str) -> None:
     scenario.config["services"]["backend"]["environment"]["GITHUB_API_VERSION"] = value
     assert "PRE-15" in failed(scenario.run())
+
+
+def test_older_supported_github_api_version_passes(scenario: Scenario) -> None:
+    scenario.config["services"]["backend"]["environment"]["GITHUB_API_VERSION"] = "2022-11-28"
+    assert "PRE-15" not in failed(scenario.run())
 
 
 @pytest.mark.parametrize("content", ["!.env\n*\n", "app/\n", "*\n!app/\n!.env\n"])

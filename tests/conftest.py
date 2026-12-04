@@ -27,6 +27,16 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
 
 
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Live GitHub/LLM tests run only when explicitly selected with ``-m live``."""
+    if "live" in (config.option.markexpr or ""):
+        return
+    skip_live = pytest.mark.skip(reason="NOT_RUN: canlı test istenmedi (pytest -m live).")
+    for item in items:
+        if item.get_closest_marker("live") is not None:
+            item.add_marker(skip_live)
+
+
 # Clearly fake values used to prove that secrets never leak.
 FAKE_DB_PASSWORD = "fake-db-p@ss:w/rd%for-tests"
 FAKE_GITHUB_TOKEN = "fake-token-for-tests-ghtoken"

@@ -78,7 +78,8 @@ LABEL_NETWORK = "com.docker.compose.network"
 GP_LABEL_PROJECT = "ai.gitpulse.project"
 GP_LABEL_INSTANCE = "ai.gitpulse.instance"
 INSTANCE_ID_RE = re.compile(r"^[0-9a-f]{32}$")
-API_VERSION_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# GitHub REST API versions GitHub officially supports; equal to app.core.config.GitHubApiVersion.
+SUPPORTED_GITHUB_API_VERSIONS: tuple[str, ...] = ("2026-03-10", "2022-11-28")
 
 # Resource budgets (SAFE-016): per service (max CPUs, max memory bytes); log rotation.
 MIB = 1024 * 1024
@@ -887,10 +888,12 @@ def _analyse_backend_env(env: dict[str, Any], report: Report) -> None:
             "GITPULSE_DB_PASSWORD gerçek ve benzersiz bir değer olmalı (şablon değeri kabul "
             "edilmez; değer gösterilmez).",
         )
-    if not API_VERSION_RE.fullmatch(str(env.get("GITHUB_API_VERSION", ""))):
+    if str(env.get("GITHUB_API_VERSION", "")) not in SUPPORTED_GITHUB_API_VERSIONS:
         report.fail(
             "PRE-15",
-            "GITHUB_API_VERSION GitHub'ın desteklediği YYYY-AA-GG biçiminde bir sürüm olmalı.",
+            "GITHUB_API_VERSION GitHub'ın desteklediği sürümlerden biri olmalı: "
+            + ", ".join(SUPPORTED_GITHUB_API_VERSIONS)
+            + " (önerilen 2026-03-10).",
         )
 
 

@@ -90,7 +90,7 @@ Hata gövdeleri **tam olarak** şu üst düzey alanları taşır:
 | 409 | Geçerli ama iş kuralı engeli | `SYNC_ALREADY_ACTIVE`, `NO_SYNC_DATA`, `STALE_SESSION_CONTEXT` |
 | 422 | Pydantic alan/tarih doğrulama | `VALIDATION_ERROR`, `INVALID_DATE_RANGE`, `DATE_RANGE_INCOMPLETE`, `DATE_RANGE_TOO_LARGE` |
 | 429 | Uygulama/GitHub hız limiti | `RATE_LIMITED`, `GITHUB_RATE_LIMITED` |
-| 502 | Haricî servis geçersiz/başarısız yanıtı | `GITHUB_UPSTREAM_ERROR`, `LLM_BAD_OUTPUT`, `LLM_UPSTREAM_ERROR` |
+| 502 | Haricî servis geçersiz/başarısız yanıtı | `GITHUB_UPSTREAM_ERROR`, `GITHUB_AUTH_FAILED` (sunucudaki GitHub token'ı reddedildi), `LLM_BAD_OUTPUT`, `LLM_UPSTREAM_ERROR` |
 | 503 | Gerekli AI yapılandırması yok veya geçici kullanılamaz | `LLM_NOT_CONFIGURED`, `LLM_UNAVAILABLE` |
 | 504 | Haricî servis zaman aşımı | `UPSTREAM_TIMEOUT` |
 | 500 | Uygulama içi beklenmedik hata | `INTERNAL_ERROR` |
