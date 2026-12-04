@@ -9,6 +9,7 @@ import pytest
 from app.core.config import (
     COMPOSE_ONLY_ENV_VARS,
     DEFAULT_LLM_MODEL,
+    FORBIDDEN_ENV_VARS,
     LLM_BASE_URL_ALLOWLIST,
     LLMProvider,
     Settings,
@@ -43,9 +44,47 @@ def test_defaults_match_documented_contract(make_settings: SettingsFactory) -> N
 
 def test_foreign_variables_are_ignored(make_settings: SettingsFactory) -> None:
     """UNIT-CFG-01: only GitPulse-owned keys are read; other projects' keys have no effect."""
-    s = make_settings(POSTGRES_PASSWORD="other-project", PGHOST="10.0.0.5", OTHER_APP_KEY="x")
+    s = make_settings(POSTGRES_PASSWORD="other-project", OTHER_APP_KEY="x")
     assert s.GITPULSE_DB_HOST == "db"
     assert not s.database_password_configured
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "PGHOST",
+        "PGHOSTADDR",
+        "PGPORT",
+        "PGDATABASE",
+        "PGUSER",
+        "PGPASSWORD",
+        "PGSERVICE",
+        "PGSERVICEFILE",
+        "PGPASSFILE",
+    ],
+)
+def test_libpq_steering_variables_are_refused(name: str) -> None:
+    """SAFE-008 / DB-05/06: libpq reads PG* by itself (PGHOSTADDR would redirect host "db").
+
+    Startup stops like for DATABASE_URL; the value is never echoed.
+    """
+    value = "10.0.0.5-foreign-secret-value"
+    with pytest.raises(ConfigurationError) as excinfo:
+        load_settings(environ={name: value}, env_file=None)
+    err = excinfo.value
+    assert err.code == "FORBIDDEN_ENVIRONMENT_VARIABLE"
+    assert err.details == {"variables": [name]}
+    assert value not in err.message
+    assert f"Remove-Item Env:{name}" in err.message
+    assert f"unset {name}" in err.message
+
+
+def test_forbidden_variables_list_matches_preflight_rule() -> None:
+    """The application refuses exactly what the Docker preflight refuses (PRE-14)."""
+    from scripts import check_isolation
+
+    preflight = {k for k, code in check_isolation.ENV_RULES.items() if code == "PRE-14"}
+    assert set(FORBIDDEN_ENV_VARS) == preflight - {"COMPOSE_REMOVE_ORPHANS"}
 
 
 def test_database_url_in_environment_is_refused() -> None:

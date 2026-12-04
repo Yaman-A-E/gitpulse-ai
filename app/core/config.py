@@ -4,7 +4,9 @@ Only GitPulse-owned variables are read: ``GITPULSE_*``, ``GITHUB_TOKEN``,
 ``GITHUB_API_VERSION``, ``LLM_PROVIDER``, ``GROQ_API_KEY``, ``OPENAI_API_KEY``,
 ``LLM_BASE_URL`` and ``LLM_MODEL``. A global ``DATABASE_URL`` is never used; when it
 is present the application refuses to start (fail-closed), because it may point to
-another project's PostgreSQL server.
+another project's PostgreSQL server. The same applies to the libpq ``PG*`` variables
+(``PGHOST``, ``PGHOSTADDR``, ``PGSERVICE`` …): the PostgreSQL client library reads them
+from the environment by itself and could silently redirect a connection.
 """
 
 from __future__ import annotations
@@ -29,8 +31,21 @@ EXPECTED_DB_PORT = 5432
 EXPECTED_DB_NAME = "gitpulse_db"
 EXPECTED_DB_USER = "gitpulse_user"
 
-# Environment variables that must never steer GitPulse to a foreign database.
-FORBIDDEN_ENV_VARS: tuple[str, ...] = ("DATABASE_URL",)
+# Environment variables that must never steer GitPulse to a foreign database. The PG*
+# names are read by libpq itself (e.g. PGHOSTADDR overrides the resolved address of
+# host "db"); the list matches the PRE-14 rule of scripts/check_isolation.py.
+FORBIDDEN_ENV_VARS: tuple[str, ...] = (
+    "DATABASE_URL",
+    "PGHOST",
+    "PGHOSTADDR",
+    "PGPORT",
+    "PGDATABASE",
+    "PGUSER",
+    "PGPASSWORD",
+    "PGSERVICE",
+    "PGSERVICEFILE",
+    "PGPASSFILE",
+)
 
 PLACEHOLDER_SECRETS = frozenset({"", "REPLACE_WITH_UNIQUE_SECRET", "CHANGE_ME_UNIQUE_PASSWORD"})
 
@@ -66,7 +81,7 @@ class Settings(BaseSettings):
         frozen=True,
     )
 
-    # --- GitPulse PostgreSQL (connection layer arrives in WP-03) ---
+    # --- GitPulse PostgreSQL (connection layer: app/db; identity is fixed, see below) ---
     GITPULSE_DB_HOST: str = EXPECTED_DB_HOST
     GITPULSE_DB_PORT: int = EXPECTED_DB_PORT
     GITPULSE_DB_NAME: str = EXPECTED_DB_NAME
@@ -189,26 +204,34 @@ def _secret_is_set(secret: SecretStr | None) -> bool:
     return secret is not None and secret.get_secret_value().strip() not in PLACEHOLDER_SECRETS
 
 
-def _forbidden_env_present(environ: Mapping[str, str], env_file: Path | None) -> list[str]:
-    """Return names of forbidden variables found in the process env or GitPulse .env.
+def forbidden_environment_variables(environ: Mapping[str, str]) -> list[str]:
+    """Names of forbidden database-steering variables present in ``environ``.
 
     Only key names are inspected; values are never read into messages or logs.
     """
-    found = [name for name in FORBIDDEN_ENV_VARS if name in environ]
+    return [name for name in FORBIDDEN_ENV_VARS if name in environ]
+
+
+def _forbidden_env_present(environ: Mapping[str, str], env_file: Path | None) -> list[str]:
+    """Return names of forbidden variables found in the process env or GitPulse .env."""
+    found = forbidden_environment_variables(environ)
     if env_file is not None and env_file.is_file():
         file_keys = set(dotenv_values(env_file).keys())
         found.extend(name for name in FORBIDDEN_ENV_VARS if name in file_keys and name not in found)
     return found
 
 
-def _forbidden_env_message(names: list[str]) -> str:
+def forbidden_env_message(names: list[str]) -> str:
+    """Secret-free explanation (Turkish) of how to remove the listed variables."""
     joined = ", ".join(names)
+    powershell = "; ".join(f"Remove-Item Env:{name}" for name in names)
+    posix = "unset " + " ".join(names)
     return (
         f"Güvenlik nedeniyle GitPulse başlatılmadı: ortamda {joined} tanımlı. "
-        "GitPulse başka bir projenin veritabanına bağlanmamak için bu değişkeni asla kullanmaz; "
-        "veritabanı ayarları yalnız GITPULSE_DB_* değişkenlerinden okunur. "
-        "Çözüm: GitPulse'ı başlattığınız terminalde değişkeni kaldırın "
-        "(Windows PowerShell: Remove-Item Env:DATABASE_URL — macOS/Linux: unset DATABASE_URL). "
+        "GitPulse başka bir projenin veritabanına bağlanmamak için bu değişkenleri asla "
+        "kullanmaz; veritabanı ayarları yalnız GITPULSE_DB_* değişkenlerinden okunur. "
+        "Çözüm: GitPulse'ı başlattığınız terminalde değişkenleri kaldırın "
+        f"(Windows PowerShell: {powershell} — macOS/Linux: {posix}). "
         "Değişken kalıcı tanımlıysa yalnız GitPulse'ı çalıştıracağınız oturumdan kaldırın; "
         "başka projelerin ayarlarını değiştirmeyin. GitPulse .env dosyasında varsa o satırı silin."
     )
@@ -229,7 +252,7 @@ def load_settings(
     if forbidden:
         raise ConfigurationError(
             code="FORBIDDEN_ENVIRONMENT_VARIABLE",
-            message=_forbidden_env_message(forbidden),
+            message=forbidden_env_message(forbidden),
             details={"variables": forbidden},
         )
 
