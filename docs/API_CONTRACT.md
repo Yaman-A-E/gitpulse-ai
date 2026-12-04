@@ -86,6 +86,7 @@ Hata gövdeleri **tam olarak** şu üst düzey alanları taşır:
 | HTTP | Amaç | Örnek kodlar |
 |---|---|---|
 | 400 | Sözdizimsel/anlamsal hatalı istek | `INVALID_REPOSITORY_INPUT`, `INVALID_QUERY` |
+| 403 | Başka siteden gelen değişiklik isteği (aynı-origin kuralı) | `ORIGIN_NOT_ALLOWED` |
 | 404 | Yerel kaynak yok / public repo bulunamadı | `REPOSITORY_NOT_FOUND`, `SESSION_NOT_FOUND`, `REPORT_NOT_FOUND`, `GITHUB_REPOSITORY_UNAVAILABLE` |
 | 409 | Geçerli ama iş kuralı engeli | `SYNC_ALREADY_ACTIVE`, `NO_SYNC_DATA`, `STALE_SESSION_CONTEXT` |
 | 422 | Pydantic alan/tarih doğrulama | `VALIDATION_ERROR`, `INVALID_DATE_RANGE`, `DATE_RANGE_INCOMPLETE`, `DATE_RANGE_TOO_LARGE` |
