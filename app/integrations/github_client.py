@@ -30,7 +30,7 @@ import math
 import re
 import secrets
 from collections import Counter
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from types import TracebackType
@@ -252,6 +252,119 @@ class GitHubListResult[T]:
         return sum(self.rejected.values())
 
 
+class GitHubPageStream[T]:
+    """One paginated listing, fetched page by page (``async for page in stream``).
+
+    Each iteration yields the accepted items of one GitHub page, so a caller can store a
+    page before the next request is sent. Budgets, ``Link`` validation and item
+    normalisation are the same as for the ``list_*`` methods (which drain a stream). After
+    the iteration ends normally, ``truncated``, ``pages``, ``rejected``,
+    ``skipped_pull_requests`` and ``repository_empty`` describe what was not collected.
+    A GitHub error ends the iteration by raising; pages already yielded stay valid.
+    """
+
+    def __init__(
+        self,
+        client: GitHubClient,
+        repo: GitHubRepository,
+        suffix: str,
+        params: Mapping[str, str],
+        normalize: Callable[[Any], T],
+        *,
+        max_items: int,
+        stop_before: Callable[[T], bool] | None = None,
+        skip: Callable[[Any], bool] | None = None,
+        conflict_means_empty: bool = False,
+    ) -> None:
+        _require_budget(max_items)
+        self._client = client
+        self._repo = repo
+        self._suffix = suffix
+        self._query = {**params, "per_page": str(PER_PAGE)}
+        self._normalize = normalize
+        self._max_items = max_items
+        self._stop_before = stop_before
+        self._skip = skip
+        self._conflict_means_empty = conflict_means_empty
+        self._started = False
+        self.truncated = False
+        self.pages = 0
+        self.items_yielded = 0
+        self.rejected: Counter[str] = Counter()
+        self.skipped_pull_requests = 0
+        self.repository_empty = False
+
+    def __aiter__(self) -> AsyncIterator[tuple[T, ...]]:
+        if self._started:
+            raise RuntimeError("a GitHub page stream can be iterated only once")
+        self._started = True
+        return self._run()
+
+    def result(self, items: list[T]) -> GitHubListResult[T]:
+        return GitHubListResult(
+            items=tuple(items),
+            truncated=self.truncated,
+            pages=self.pages,
+            rejected=dict(self.rejected),
+            skipped_pull_requests=self.skipped_pull_requests,
+            repository_empty=self.repository_empty,
+        )
+
+    async def _run(self) -> AsyncIterator[tuple[T, ...]]:
+        client, repo = self._client, self._repo
+        origin = _Origin(repo.api_path, self._suffix, dict(self._query), repo.github_id)
+        url: str = repo.api_path + self._suffix
+        current_params: Mapping[str, str] | None = self._query
+        last_page = 1
+        visited: set[str] = set()
+        while True:
+            try:
+                payload, headers = await client._get_json(origin, url, current_params)
+            except GitHubConflict:
+                if self._conflict_means_empty and self.pages == 0:
+                    self.pages = 1
+                    self.repository_empty = True
+                    return
+                raise
+            self.pages += 1
+            if not isinstance(payload, list):
+                raise GitHubUpstreamError("invalid_payload", details={"field": "not_a_list"})
+            next_link = client._next_link(headers, origin, last_page, visited)
+            page_items: list[T] = []
+            stop = False
+            for raw in payload:
+                if self._skip is not None and self._skip(raw):
+                    self.skipped_pull_requests += 1
+                    continue
+                try:
+                    item = self._normalize(raw)
+                except GitHubItemRejected as exc:
+                    self.rejected[exc.reason] += 1
+                    logger.warning(
+                        "github_item_rejected",
+                        extra={"reason": exc.reason, "repository": repo.full_name},
+                    )
+                    continue
+                if self._stop_before is not None and self._stop_before(item):
+                    stop = True
+                    break
+                if self.items_yielded + len(page_items) >= self._max_items:
+                    self.truncated = True
+                    stop = True
+                    break
+                page_items.append(item)
+            self.items_yielded += len(page_items)
+            if page_items:
+                yield tuple(page_items)
+            if stop or next_link is None:
+                return
+            if self.items_yielded >= self._max_items or self.pages >= MAX_PAGES_PER_LISTING:
+                self.truncated = True
+                return
+            url, last_page = next_link
+            current_params = None
+
+
 @dataclass(frozen=True, slots=True)
 class _Origin:
     """What a follow-up URL (Link next / redirect) must stay equal to."""
@@ -401,12 +514,28 @@ class GitHubClient:
         until: datetime | None = None,
     ) -> GitHubListResult[GitHubCommit]:
         """Commits of the default branch, newest first (``GET /repos/{o}/{r}/commits``)."""
+        stream = self.stream_commits(repo, max_items=max_items, since=since, until=until)
+        items: list[GitHubCommit] = []
+        async for page in stream:
+            items.extend(page)
+        return stream.result(items)
+
+    def stream_commits(
+        self,
+        repo: GitHubRepository,
+        *,
+        max_items: int,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> GitHubPageStream[GitHubCommit]:
+        """Default-branch commits page by page; an empty repository yields nothing."""
         params = {"sha": repo.default_branch}
         if since is not None:
             params["since"] = _iso_z(since, "since")
         if until is not None:
             params["until"] = _iso_z(until, "until")
-        return await self._collect(
+        return GitHubPageStream(
+            self,
             repo,
             "/commits",
             params,
@@ -525,64 +654,21 @@ class GitHubClient:
         skip: Callable[[Any], bool] | None = None,
         conflict_means_empty: bool = False,
     ) -> GitHubListResult[T]:
-        _require_budget(max_items)
-        query = {**params, "per_page": str(PER_PAGE)}
-        origin = _Origin(repo.api_path, suffix, dict(query), repo.github_id)
+        stream = GitHubPageStream(
+            self,
+            repo,
+            suffix,
+            params,
+            normalize,
+            max_items=max_items,
+            stop_before=stop_before,
+            skip=skip,
+            conflict_means_empty=conflict_means_empty,
+        )
         items: list[T] = []
-        rejected: Counter[str] = Counter()
-        skipped = 0
-        pages = 0
-
-        def result(truncated: bool) -> GitHubListResult[T]:
-            return GitHubListResult(
-                items=tuple(items),
-                truncated=truncated,
-                pages=pages,
-                rejected=dict(rejected),
-                skipped_pull_requests=skipped,
-            )
-
-        url: str = repo.api_path + suffix
-        current_params: Mapping[str, str] | None = query
-        last_page = 1
-        visited: set[str] = set()
-        while True:
-            try:
-                payload, headers = await self._get_json(origin, url, current_params)
-            except GitHubConflict:
-                if conflict_means_empty and pages == 0:
-                    return GitHubListResult(
-                        items=(), truncated=False, pages=1, repository_empty=True
-                    )
-                raise
-            pages += 1
-            if not isinstance(payload, list):
-                raise GitHubUpstreamError("invalid_payload", details={"field": "not_a_list"})
-            next_link = self._next_link(headers, origin, last_page, visited)
-            for raw in payload:
-                if skip is not None and skip(raw):
-                    skipped += 1
-                    continue
-                try:
-                    item = normalize(raw)
-                except GitHubItemRejected as exc:
-                    rejected[exc.reason] += 1
-                    logger.warning(
-                        "github_item_rejected",
-                        extra={"reason": exc.reason, "repository": repo.full_name},
-                    )
-                    continue
-                if stop_before is not None and stop_before(item):
-                    return result(truncated=False)
-                if len(items) >= max_items:
-                    return result(truncated=True)
-                items.append(item)
-            if next_link is None:
-                return result(truncated=False)
-            if len(items) >= max_items or pages >= MAX_PAGES_PER_LISTING:
-                return result(truncated=True)
-            url, last_page = next_link
-            current_params = None
+        async for page in stream:
+            items.extend(page)
+        return stream.result(items)
 
     def _next_link(
         self, headers: httpx2.Headers, origin: _Origin, last_page: int, visited: set[str]
