@@ -8,6 +8,7 @@ are skipped with a ``BLOCKED:`` reason and nothing is started.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -19,6 +20,19 @@ from tests.support.ephemeral_db import (
     start_ephemeral_database,
     stop_ephemeral_database,
 )
+
+# These modules need the disposable database before anything migrated it: they always run
+# first among the integration tests (independent of file names).
+RUN_FIRST = ("test_db_identity.py", "test_migrations.py")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    here = Path(__file__).parent
+    slots = [i for i, item in enumerate(items) if item.path.parent == here]
+    ours = [items[i] for i in slots]
+    ours.sort(key=lambda item: 0 if item.path.name in RUN_FIRST else 1)  # stable
+    for slot, item in zip(slots, ours, strict=True):
+        items[slot] = item
 
 
 @pytest.fixture(scope="session")
