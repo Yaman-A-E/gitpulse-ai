@@ -12,6 +12,11 @@ dependencies = [
     "pydantic==2.14.4",
     "pydantic-settings==2.16.3",
     "python-dotenv==1.2.4",
+    # GitPulse PostgreSQL access (synchronous Session) and schema migrations.
+    "sqlalchemy==2.1.9",
+    "alembic==1.20.1",
+    # Binary wheels bundle libpq (Windows, macOS Intel/Apple Silicon, Linux amd64/arm64).
+    "psycopg[binary]==3.3.9",
 ]
 
 [project.optional-dependencies]
@@ -61,5 +66,5 @@ allowed-confusables = ["ı"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["app", "scripts", "tests"]
+files = ["app", "scripts", "tests", "migrations"]
 plugins = ["pydantic.mypy"]

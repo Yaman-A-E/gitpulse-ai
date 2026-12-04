@@ -2,6 +2,8 @@
 # dosyalar hiçbir zaman Docker'a gönderilmez.
 *
 !app/
+!migrations/
+!alembic.ini
 !requirements.lock
 **/__pycache__
 **/*.pyc

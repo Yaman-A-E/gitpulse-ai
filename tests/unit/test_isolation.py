@@ -1020,7 +1020,22 @@ def test_compose_and_dockerfile_pin_images_by_digest() -> None:
     assert re.search(r"^FROM python:3\.12\.\d+-slim-\w+@sha256:[0-9a-f]{64}$", dockerfile, re.M)
     assert re.search(r"^USER 10001:10001$", dockerfile, re.M)
     assert "--require-hashes" in dockerfile
-    assert "alembic" not in dockerfile.lower()
+    # No migration at container start: no ENTRYPOINT, CMD only starts uvicorn, and no
+    # build/start instruction runs Alembic (migration files are only copied).
+    instructions = [
+        line.strip()
+        for line in dockerfile.splitlines()
+        if line.strip() and not line.strip().startswith("#")
+    ]
+    assert not any(line.startswith("ENTRYPOINT") for line in instructions)
+    cmd = [line for line in instructions if line.startswith("CMD")]
+    assert cmd == [
+        'CMD ["python", "-m", "uvicorn", "app.main:create_app", "--factory", '
+        '"--host", "0.0.0.0", "--port", "8000"]'
+    ]
+    assert not any(
+        "alembic" in line.lower() for line in instructions if line.startswith(("RUN", "CMD"))
+    )
 
 
 @pytest.mark.skipif(shutil.which("docker") is None, reason="Docker CLI not installed")

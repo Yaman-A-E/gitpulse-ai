@@ -10,9 +10,22 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings, load_settings
 from app.main import create_app
-from app.services.system_status import DatabaseProbe, DatabaseStatus
+from app.services.system_status import DatabaseProbe, DatabaseStatus, UnconfiguredDatabaseProbe
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--gitpulse-db",
+        action="store_true",
+        default=False,
+        help=(
+            "Run DB integration tests on a disposable, isolated test PostgreSQL container "
+            "(requires Docker Desktop and a PASS from scripts/check_isolation.py)."
+        ),
+    )
+
 
 # Clearly fake values used to prove that secrets never leak.
 FAKE_DB_PASSWORD = "fake-db-p@ss:w/rd%for-tests"
@@ -64,7 +77,12 @@ def make_client(secret_settings: Settings) -> Iterator[ClientFactory]:
         settings: Settings | None = None,
         raise_server_exceptions: bool = True,
     ) -> TestClient:
-        app = create_app(settings=settings or secret_settings, database_probe=probe)
+        # API tests never open a real database connection: without an explicit probe
+        # the honest "not configured" probe is used.
+        app = create_app(
+            settings=settings or secret_settings,
+            database_probe=probe if probe is not None else UnconfiguredDatabaseProbe(),
+        )
         client = TestClient(app, raise_server_exceptions=raise_server_exceptions)
         clients.append(client)
         return client

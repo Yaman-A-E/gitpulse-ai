@@ -126,7 +126,27 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`) ve salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`) bulunur. Veritabanı bağlantı katmanı ve migration henüz eklenmediği için `/api/health` bilinçli olarak `503` (`code=DATABASE_UNAVAILABLE`, `details.reason=not_configured`) döner; yukarıdaki 5. adım (migration) şu an uygulanamaz.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`) ve güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı bulunur. Uygulama tabloları henüz yoktur; migration geçmişi tablo içermeyen başlangıç revizyonuyla (`0001_baseline`) başlar.
+
+**Veritabanı bağlantısı (`app/db/`):**
+
+- Bağlantı yalnız `GITPULSE_DB_*` ayarlarından ve SQLAlchemy `URL.create()` ile kurulur; tek kabul edilen hedef `db:5432/gitpulse_db/gitpulse_user`'dır. Paroladaki `@ : / %` karakterleri hedefi değiştiremez.
+- Ortamda `DATABASE_URL` veya PostgreSQL istemcisinin kendiliğinden okuduğu `PGHOST`, `PGHOSTADDR`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSERVICE`, `PGSERVICEFILE`, `PGPASSFILE` değişkenlerinden biri varsa uygulama başlamaz ve değişkenin nasıl kaldırılacağını söyler (değeri hiçbir zaman okunmaz/yazdırılmaz).
+- Her yeni bağlantıda, başka hiçbir SQL'den önce salt-okunur kimlik sorgusu çalışır: `current_database()` = `gitpulse_db`, `current_user` = `gitpulse_user`, PostgreSQL 16, sunucu portu 5432. Uyuşmazsa bağlantı hiç kullanılmadan kapatılır.
+- Veritabanına erişilemezse veya kimlik yanlışsa uygulama açık kalır; `/api/health` `503 DATABASE_UNAVAILABLE` döner ve `details.reason` değeri `unreachable`, `identity_mismatch` veya (parola tanımlı değilse) `not_configured` olur. Başka bir veritabanına asla geçilmez. Veritabanı düzelince kendiliğinden toparlanır.
+- Uygulama açılışta migration **çalıştırmaz**.
+
+**Migration (yalnız GitPulse veritabanında):** Ön kontrol `PASS` verdikten sonra, yalnız GitPulse `db` servisi çalışırken ve yalnız geçici bir GitPulse backend container'ında:
+
+```bash
+python scripts/check_isolation.py
+docker compose -p gitpulse-ai -f compose.yaml --project-directory . up -d db
+python scripts/check_isolation.py
+docker compose -p gitpulse-ai -f compose.yaml --project-directory . run --rm --no-deps backend python -m alembic upgrade head
+python scripts/check_isolation.py
+```
+
+Migration öncesinde aynı kimlik kontrolü yapılır; ek olarak veritabanı boş değilse yalnız GitPulse tablolarını ve GitPulse migration geçmişini içermelidir (başka projenin tablosu/şeması veya bilinmeyen Alembic revizyonu varsa hiçbir şey değiştirilmeden durur). `alembic.ini` içinde bağlantı adresi yoktur ve tanımlanırsa reddedilir; SQL dosyası üreten `--sql` (offline) modu desteklenmez. Hata durumunda otomatik `downgrade`, `DROP`, `TRUNCATE` veya volume silme yapılmaz.
 
 Docker gerektirmeyen yerel geliştirme ve test (Python 3.12):
 
@@ -144,7 +164,8 @@ python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8001
 
 - `127.0.0.1:8001` başka bir uygulama tarafından kullanılıyorsa o uygulamayı durdurmayın; boş başka bir localhost portu seçin.
 - Ortamda global `DATABASE_URL` tanımlıysa uygulama güvenlik nedeniyle başlamaz ve değişkenin nasıl kaldırılacağını açıklar.
-- Testler ağ, veritabanı veya Docker daemon'u kullanmaz; gerçek `.env` dosyasını okumaz. Docker CLI kuruluysa bir test, `compose.yaml` dosyasının sahte değerlerle `docker compose config` çıktısını (yalnız istemci tarafında, daemon olmadan) doğrular.
+- Varsayılan testler ağ, veritabanı veya Docker daemon'u kullanmaz; gerçek `.env` dosyasını okumaz. Docker CLI kuruluysa bir test, `compose.yaml` dosyasının sahte değerlerle `docker compose config` çıktısını (yalnız istemci tarafında, daemon olmadan) doğrular.
+- **Veritabanı entegrasyon testleri** isteğe bağlıdır: `python -m pytest --gitpulse-db`. Docker Desktop açık ve `scripts/check_isolation.py` `PASS` olmalıdır. Testler gerçek GitPulse veritabanını kullanmaz; her çalıştırmada aynı sabit PostgreSQL 16 imajından **geçici** bir test container'ı (`gitpulse-testdb-…`, veritabanı `gitpulse_test_db`, yalnız `127.0.0.1`'de rastgele port, veriler RAM'de, her seferinde üretilen rastgele parola) açılır ve testler bitince durdurulup kendiliğinden silinir. Önceki çalıştırmadan kalmış bir test container'ı varsa testler ona dokunmadan durur. Koşullar sağlanmazsa testler `BLOCKED` gerekçesiyle atlanır; `--gitpulse-db` verilmezse `NOT_RUN` olarak atlanır.
 
 ### Docker ile çalıştırma (yalnız GitPulse kaynakları)
 
