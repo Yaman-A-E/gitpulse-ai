@@ -20,8 +20,10 @@ from app.integrations import github_client as gc
 from app.integrations.github_client import (
     GitHubAuthFailed,
     GitHubClient,
+    GitHubError,
     GitHubRateLimited,
     GitHubRepositoryUnavailable,
+    GitHubTimeout,
     GitHubUpstreamError,
 )
 from app.integrations.github_models import GitHubRepository, RepoRef
@@ -570,22 +572,26 @@ def test_persistent_server_error_stops_after_three_retries() -> None:
 
 
 @pytest.mark.parametrize(
-    ("error", "reason"),
+    ("error", "status", "code"),
     [
-        (httpx2.ReadTimeout("read timed out"), "timeout"),
-        (httpx2.ConnectTimeout("connect timed out"), "timeout"),
-        (httpx2.ConnectError("connection refused"), "connection"),
+        (httpx2.ReadTimeout("read timed out"), 504, "UPSTREAM_TIMEOUT"),
+        (httpx2.ConnectTimeout("connect timed out"), 504, "UPSTREAM_TIMEOUT"),
+        (httpx2.ConnectError("connection refused"), 502, "GITHUB_UPSTREAM_ERROR"),
     ],
 )
-def test_timeouts_and_connection_errors_are_bounded(error: Exception, reason: str) -> None:
+def test_timeouts_and_connection_errors_are_bounded(
+    error: Exception, status: int, code: str
+) -> None:
     fake = FakeGitHub()
     fake.add(REPO_PATH, error)
     sleeps: list[float] = []
     client = make_client(fake, sleeps=sleeps)
-    with pytest.raises(GitHubUpstreamError) as info:
+    with pytest.raises(GitHubError) as info:
         call(client, client.get_repository(REF))
-    assert info.value.reason == reason and info.value.retryable
-    assert len(fake.requests) == 4
+    err = info.value
+    assert (err.status_code, err.code, err.retryable) == (status, code, True)
+    assert isinstance(err, GitHubTimeout) == (status == 504)
+    assert len(fake.requests) == 4 and sleeps == [1.0, 2.0, 4.0]
 
 
 def test_total_wait_budget_is_respected(monkeypatch: pytest.MonkeyPatch) -> None:

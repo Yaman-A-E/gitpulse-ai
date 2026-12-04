@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması ve salt-okunur GitHub REST istemcisi bulunur. Henüz GitHub'dan veri çeken, veri yazan veya listeleyen bir API uç noktası yoktur; istemci ve tablolar sonraki iş paketlerinde kullanılmaya başlanır.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi ve repository ekleme/listeleme/ayrıntı API'si bulunur. Commit, PR ve issue senkronizasyonu henüz yoktur; sonraki iş paketlerinde eklenir.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -146,6 +146,15 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Veritabanına erişilemezse veya kimlik yanlışsa uygulama açık kalır; `/api/health` `503 DATABASE_UNAVAILABLE` döner ve `details.reason` değeri `unreachable`, `identity_mismatch` veya (parola tanımlı değilse) `not_configured` olur. Başka bir veritabanına asla geçilmez. Veritabanı düzelince kendiliğinden toparlanır.
 - Uygulama açılışta migration **çalıştırmaz**.
 
+**Repository API (`/api/repositories`):**
+
+- `POST /api/repositories` gövdesi tam olarak `{"repository": "..."}` olmalıdır. Kabul edilen yazımlar: `owner/repo`, `https://github.com/owner/repo`, `https://www.github.com/owner/repo`, şemasız `github.com/owner/repo`; sonda `/` veya `.git` olabilir. `http://`, başka host, port, kullanıcı adı/parola, ek path (`/tree/main` gibi), query ve `#` reddedilir (`400 INVALID_REPOSITORY_INPUT`, `details.reason` ile). Gövde yapısı hatalıysa (alan eksik/fazla, metin değil, 300 karakterden uzun) `422 VALIDATION_ERROR` döner. Girilen adrese hiçbir zaman istek atılmaz.
+- Repo, GitHub'ın resmî API'sinden doğrulanır (public, kalıcı GitHub ID, varsayılan dal, gerçek `html_url`). Arşivlenmiş, fork veya boş public repolar eklenebilir; private, bulunamayan veya erişime kapalı repo eklenmez (`404 GITHUB_REPOSITORY_UNAVAILABLE`). GitHub hız limiti `429 GITHUB_RATE_LIMITED`, zaman aşımı `504 UPSTREAM_TIMEOUT`, diğer GitHub arızaları `502` döner; bu durumlarda hiçbir şey kaydedilmez.
+- Yeni repo `201`; aynı GitHub ID'li repo (başka bir yazımla da) yeniden eklenirse yeni satır oluşmaz, `200` ile mevcut kayıt döner. Ad, sahip, varsayılan dal ve URL GitHub'daki güncel değerlerle yenilenir; yerel `id`, `added_at` ve senkronizasyon bilgileri değişmez.
+- `GET /api/repositories?page=&per_page=&q=` en son eklenen önce sayfalı liste döner (`per_page` en çok 100; `q` yalnız yerel `owner/name` içinde düz metin arar, `%` ve `_` joker değildir). `GET /api/repositories/{id}` ayrıntıyla birlikte kapsam bilgisini (`coverage`) ve son senkronizasyonu (`latest_sync_run`) verir. Bilinmeyen kimlik `404 REPOSITORY_NOT_FOUND` döner.
+- Hiç senkronize edilmemiş repo `sync_status = never_synced` gösterir; diğer durumlar en son senkronizasyon kaydından gelir.
+- **Aynı-origin koruması:** Değişiklik yapan bütün istekler (`POST/PUT/PATCH/DELETE`), başka bir siteden geldiği anlaşılırsa `403 ORIGIN_NOT_ALLOWED` ile reddedilir. Tarayıcının gönderdiği `Origin` yalnız `http://127.0.0.1:<port>`, `http://localhost:<port>` veya `http://[::1]:<port>` olabilir ve isteğin gittiği adresle aynı olmalıdır. `Origin` göndermeyen araçlar (curl, betikler) etkilenmez.
+- Veritabanı yapılandırılmamışsa ya da erişilemiyorsa bu uçlar `503 DATABASE_UNAVAILABLE` döner. Veritabanı yapılandırılmamışsa GitHub'a hiç istek atılmaz.
 **GitHub istemcisi (`app/integrations/github_client.py`, `github_models.py`):**
 
 - Yalnız `https://api.github.com` adresine, yalnız `GET` isteği gider. Kullanıcının yazdığı bir URL'ye hiçbir zaman istek atılmaz; repository yalnız doğrulanmış `owner/name` parçalarıyla (harf, rakam, `-`, `.`, `_`) yola eklenir. Her istek gönderilmeden hemen önce adres bir kez daha denetlenir.

@@ -195,6 +195,23 @@ class GitHubUpstreamError(GitHubError):
         )
 
 
+class GitHubTimeout(GitHubError):
+    """GitHub kept timing out after the bounded retries (504, API_CONTRACT §1.3)."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=504,
+            code="UPSTREAM_TIMEOUT",
+            message="GitHub zamanında yanıt vermedi; daha sonra yeniden deneyin.",
+            reason="timeout",
+            retryable=True,
+        )
+
+
+def _transient_failure(reason: str) -> GitHubError:
+    return GitHubTimeout() if reason == "timeout" else GitHubUpstreamError(reason, retryable=True)
+
+
 class GitHubConflict(GitHubUpstreamError):
     """HTTP 409; for the commit list GitHub uses it for an empty repository."""
 
@@ -696,12 +713,12 @@ class GitHubClient:
                     raise self._status_error(status)
                 reason = "server_error"
             if transient_retries >= len(TRANSIENT_BACKOFF_SECONDS):
-                raise GitHubUpstreamError(reason, retryable=True)
+                raise _transient_failure(reason)
             delay = TRANSIENT_BACKOFF_SECONDS[transient_retries] * (
                 1 + MAX_JITTER_FRACTION * min(max(self._jitter(), 0.0), 1.0)
             )
             if waited + delay > MAX_TOTAL_WAIT_SECONDS:
-                raise GitHubUpstreamError(reason, retryable=True)
+                raise _transient_failure(reason)
             transient_retries += 1
             logger.warning(
                 "github_retry",
