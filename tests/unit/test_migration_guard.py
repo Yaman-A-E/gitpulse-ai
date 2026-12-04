@@ -102,12 +102,12 @@ def test_wrong_host_stops_migration_before_connecting(tmp_path: Path, value: str
     assert FAKE_DB_PASSWORD not in result.stderr + result.stdout
 
 
-def test_revision_chain_is_a_single_baseline() -> None:
+def test_revision_chain_is_linear_and_readable() -> None:
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
     script = ScriptDirectory.from_config(Config(str(ALEMBIC_INI)))
     revisions = list(script.walk_revisions())
-    assert [r.revision for r in revisions] == ["0001"]
-    assert script.get_heads() == ["0001"]
-    assert revisions[0].down_revision is None
+    assert [r.revision for r in revisions] == ["0002", "0001"]
+    assert script.get_heads() == ["0002"]
+    assert [r.down_revision for r in revisions] == ["0001", None]

@@ -126,7 +126,17 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`) ve güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı bulunur. Uygulama tabloları henüz yoktur; migration geçmişi tablo içermeyen başlangıç revizyonuyla (`0001_baseline`) başlar.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı ve kanonik veritabanı şeması bulunur. Henüz GitHub'dan veri çeken, veri yazan veya listeleyen bir uç nokta yoktur; tablolar sonraki iş paketlerinde kullanılmaya başlanır.
+
+**Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
+
+- Tekillikler: GitHub repo ID'si; repo + commit SHA; repo + PR/issue numarası (ve GitHub ID'si). Aynı numara farklı repolarda ayrı kayıttır; ilişki tabloları başka repodaki kayda bağlanamaz (repo dahil bileşik yabancı anahtar).
+- PR–commit bağlantısı, commit'in varsayılan dalda bulunmasını gerektirmez (`commits` tablosuna yabancı anahtar bilinçli olarak yoktur).
+- Durum alanları sabit değer kümeleriyle sınırlıdır (ör. rapor durumu `ready` / `partial_without_narrative` / `failed`); JSON alanlarının nesne/dizi biçimi ve tarih sıraları veritabanında denetlenir. Bir repo için aynı anda yalnız bir etkin (`queued`/`running`) senkronizasyon olabilir.
+- Bütün kısıt ve indekslerin sabit, okunabilir adları vardır. Silmeler kısıtlıdır (`ON DELETE RESTRICT`).
+- **Kaydedilmiş raporlar değiştirilemez:** veritabanı `reports` tablosunda `UPDATE`, `DELETE` ve `TRUNCATE` işlemlerini reddeder.
+- `0002` geri alınamaz (`alembic downgrade` reddedilir); tabloları kaldırmak GitPulse verisini sileceği için kurtarma yalnız gözden geçirilmiş bir planla elle yapılır.
+- Not: Resmî PostgreSQL imajında `gitpulse_user` veritabanı süper kullanıcısıdır; uygulama ve migration bu sabit kimlikle çalışır. Rapor değişmezliği uygulama yolundaki hatalara karşı veritabanı tetikleyicisiyle korunur; süper kullanıcı yetkisinin kendisi bu tetikleyiciyi aşabilir.
 
 **Veritabanı bağlantısı (`app/db/`):**
 
