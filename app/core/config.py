@@ -12,6 +12,7 @@ from the environment by itself and could silently redirect a connection.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
@@ -67,6 +68,22 @@ LLM_BASE_URL_ALLOWLIST: dict[LLMProvider, str] = {
 
 DEFAULT_LLM_MODEL = "openai/gpt-oss-20b"
 
+
+class GitHubApiVersion(StrEnum):
+    """REST API versions GitHub officially supports (``GET /versions``, checked 2026-12-04).
+
+    Only these values are accepted; ``2026-03-10`` is the default and the tested one.
+    scripts/check_isolation.py keeps the same list (a test checks they stay equal).
+    """
+
+    V2026_03_10 = "2026-03-10"
+    V2022_11_28 = "2022-11-28"
+
+
+DEFAULT_GITHUB_API_VERSION = GitHubApiVersion.V2026_03_10
+# Printable ASCII without spaces: a token can never inject header lines.
+_GITHUB_TOKEN_RE = re.compile(r"^[\x21-\x7e]{1,255}$")
+
 PositiveInt = Annotated[int, Field(gt=0)]
 
 
@@ -88,9 +105,9 @@ class Settings(BaseSettings):
     GITPULSE_DB_USER: str = EXPECTED_DB_USER
     GITPULSE_DB_PASSWORD: SecretStr | None = None
 
-    # --- GitHub (read-only REST client arrives in WP-05) ---
+    # --- GitHub (read-only REST client: app/integrations/github_client.py) ---
     GITHUB_TOKEN: SecretStr | None = None
-    GITHUB_API_VERSION: str | None = None
+    GITHUB_API_VERSION: GitHubApiVersion = DEFAULT_GITHUB_API_VERSION
 
     # --- LLM provider (adapter arrives in WP-17) ---
     LLM_PROVIDER: LLMProvider = LLMProvider.GROQ
@@ -139,6 +156,19 @@ class Settings(BaseSettings):
             raise ValueError("unsupported log level")
         return level
 
+    @field_validator("GITHUB_TOKEN")
+    @classmethod
+    def _check_github_token(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        raw = value.get_secret_value().strip()
+        if raw in PLACEHOLDER_SECRETS:
+            return None
+        if not _GITHUB_TOKEN_RE.fullmatch(raw):
+            # The value itself is never part of the message.
+            raise ValueError("GITHUB_TOKEN contains characters that are not allowed")
+        return SecretStr(raw)
+
     @model_validator(mode="after")
     def _check_fixed_database_identity(self) -> Settings:
         mismatched = [
@@ -171,6 +201,15 @@ class Settings(BaseSettings):
     @property
     def database_password_configured(self) -> bool:
         return _secret_is_set(self.GITPULSE_DB_PASSWORD)
+
+    @property
+    def github_token(self) -> SecretStr | None:
+        """The GitHub token, or ``None`` for anonymous (lower rate limit) public reads."""
+        return self.GITHUB_TOKEN if _secret_is_set(self.GITHUB_TOKEN) else None
+
+    @property
+    def github_token_configured(self) -> bool:
+        return self.github_token is not None
 
     @property
     def llm_api_key(self) -> SecretStr | None:

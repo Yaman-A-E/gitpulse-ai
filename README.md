@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı ve kanonik veritabanı şeması bulunur. Henüz GitHub'dan veri çeken, veri yazan veya listeleyen bir uç nokta yoktur; tablolar sonraki iş paketlerinde kullanılmaya başlanır.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması ve salt-okunur GitHub REST istemcisi bulunur. Henüz GitHub'dan veri çeken, veri yazan veya listeleyen bir API uç noktası yoktur; istemci ve tablolar sonraki iş paketlerinde kullanılmaya başlanır.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -146,6 +146,15 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Veritabanına erişilemezse veya kimlik yanlışsa uygulama açık kalır; `/api/health` `503 DATABASE_UNAVAILABLE` döner ve `details.reason` değeri `unreachable`, `identity_mismatch` veya (parola tanımlı değilse) `not_configured` olur. Başka bir veritabanına asla geçilmez. Veritabanı düzelince kendiliğinden toparlanır.
 - Uygulama açılışta migration **çalıştırmaz**.
 
+**GitHub istemcisi (`app/integrations/github_client.py`, `github_models.py`):**
+
+- Yalnız `https://api.github.com` adresine, yalnız `GET` isteği gider. Kullanıcının yazdığı bir URL'ye hiçbir zaman istek atılmaz; repository yalnız doğrulanmış `owner/name` parçalarıyla (harf, rakam, `-`, `.`, `_`) yola eklenir. Her istek gönderilmeden hemen önce adres bir kez daha denetlenir.
+- Başlıklar: `Accept: application/vnd.github+json`, `X-GitHub-Api-Version` (`GITHUB_API_VERSION`; yalnız GitHub'ın resmî desteklediği `2026-03-10` (önerilen) veya `2022-11-28`, başka değerle uygulama başlamaz) ve `User-Agent: GitPulse-AI/<sürüm>`. Proxy ortam değişkenleri ve `.netrc` kullanılmaz; HTTPS sertifikaları işletim sisteminin sertifika deposuyla doğrulanır.
+- `GITHUB_TOKEN` isteğe bağlıdır ve yalnız `api.github.com`'a `Authorization` başlığında gönderilir; hata mesajlarına ve loglara girmez. Token yoksa public repository'ler GitHub'ın düşük anonim limitiyle (saatte 60 istek) okunur ve açılışta bir uyarı loglanır. Token GitHub tarafından reddedilirse anonim moda sessizce geçilmez, `GITHUB_AUTH_FAILED` hatası verilir.
+- Sayfalama `Link` başlığıyla yapılır (`per_page=100`); sonraki sayfa adresi aynı host, aynı uç nokta ve aynı sorgu dışında bir yere gidemez, sayfa numarası yalnız artabilir, aynı adres iki kez izlenmez. Kayıt sayısı (ör. `GITPULSE_MAX_COMMITS`) ve sayfa bütçesi (en çok 50 sayfa) dolarsa sonuç "eksik" (`truncated`) olarak işaretlenir.
+- Hatalar: 5xx, zaman aşımı ve bağlantı hatasında en çok 3 yeniden deneme (1 → 2 → 4 sn, küçük rastgele sapmayla). GitHub ≤ 60 sn beklemeyi isterse (`Retry-After` / ikincil limit) bir kez beklenir; daha uzun bekleme isteniyorsa veya saatlik limit bittiyse beklenmeden `GITHUB_RATE_LIMITED` (sıfırlanma zamanıyla) döner. Bir istekteki toplam bekleme 90 sn'yi geçmez. Bulunamayan, private veya erişime kapalı repo `GITHUB_REPOSITORY_UNAVAILABLE`; bozuk/çok büyük (8 MB üstü) yanıt `GITHUB_UPSTREAM_ERROR` olur.
+- GitHub verisi güvenilmeyen dış veri sayılır: her kayıt tipli bir nesneye dönüştürülür, boş gelebilen alanlar (ör. commit yazarı) boş kalır, `html_url` yalnız kaydın kendi `https://github.com/{owner}/{repo}/…` adresiyse kabul edilir. Doğrulanamayan kayıt atlanır, gerekçe koduyla sayılır ve loglanır (içerik loglanmaz). `/issues` yanıtındaki pull request'ler issue sayılmaz. Commit farklarında (patch) dosya başına en çok 20.000 karakter tutulur.
+- Varsayılan testler GitHub'a bağlanmaz (sahte HTTP katmanı). Gerçek GitHub'a salt-okunur, tokensız küçük bir duman testi yalnız açıkça istenirse çalışır: `python -m pytest -m live tests/live`.
 **Migration (yalnız GitPulse veritabanında):** Ön kontrol `PASS` verdikten sonra, yalnız GitPulse `db` servisi çalışırken ve yalnız geçici bir GitPulse backend container'ında:
 
 ```bash
