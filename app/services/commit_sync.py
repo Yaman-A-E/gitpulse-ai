@@ -30,6 +30,7 @@ from app.db.session import Database
 from app.integrations.github_client import GitHubClient
 from app.integrations.github_models import GitHubCommit, GitHubRepository
 from app.services.sync_common import (
+    ProgressCallback,
     SyncOutcome,
     check_repository,
     outcome_of,
@@ -80,7 +81,13 @@ class CommitSyncService:
         self._sync_days = sync_days
         self._clock = clock
 
-    async def sync(self, repository_id: int, repo: GitHubRepository) -> CommitSyncResult:
+    async def sync(
+        self,
+        repository_id: int,
+        repo: GitHubRepository,
+        *,
+        progress: ProgressCallback | None = None,
+    ) -> CommitSyncResult:
         """Read the window's commits from GitHub and upsert them page by page."""
         await run_in_threadpool(self._check_repository, repository_id, repo)
         started = self._clock()
@@ -89,7 +96,9 @@ class CommitSyncService:
             repo, max_items=self._max_commits, since=window_from, until=window_to
         )
         stored = await store_pages(
-            stream, lambda page: self._write_page(repository_id, page, started)
+            stream,
+            lambda page: self._write_page(repository_id, page, started),
+            progress=progress,
         )
         error = stored.error
         result = CommitSyncResult(

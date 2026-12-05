@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri bulunur. Senkronizasyonu başlatan API henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü bulunur. Senkronizasyonu başlatan ve durumunu sorgulayan API henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -180,6 +180,15 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - `GITPULSE_MAX_ISSUES` (500) iki okuma için ortaktır; önce açık issue'lar alınır. Sınıra ulaşılırsa sonuç `partial` olur.
 - Kayıt `(repository_id, number)` üzerinde tekildir. Başlık, açıklama (boş olabilir), durum ve tarihler son GitHub verisiyle güncellenir; yeniden açılan issue'nun `closed_at` alanı boşalır. Daha eski tarihli bir yanıt yeni kaydın üstüne yazılmaz. Hiçbir issue silinmez ve GitHub'daki issue'lar değiştirilmez.
 - Sayfalar geldiği anda yazılır; sonuç `complete` / `partial` / `failed` olarak döner.
+
+**Senkronizasyon çalıştırmaları (`app/services/sync_service.py`):**
+
+- Her senkronizasyon `sync_runs` tablosunda bir kayıttır: `queued → running → success / partial / failed`. Uygulama kapanırken ya da yeniden başladığında yarım kalan kayıtlar `interrupted` olur; aynı repo için yeni bir senkronizasyon başlatılabilir.
+- Bir repo için aynı anda yalnız bir etkin (`queued`/`running`) çalıştırma olabilir; ikinci istek `409 SYNC_ALREADY_ACTIVE` ile reddedilir (veritabanındaki kısmi tekil indeks de bunu garanti eder).
+- Sıra: repo bilgisi GitHub'dan doğrulanır (GitHub ID değişmişse çalıştırma `failed` olur), ardından commit'ler, PR'lar ve issue'lar aynı zaman penceresiyle okunur. Her yazılan sayfadan sonra aşama (`stage`) ve işlenen sayılar kaydedilir; yüzde tahmini yapılmaz.
+- Sonuç: üç bölüm de eksiksizse `success`; bir kısmı eksik (sınıra ulaşıldı ya da GitHub hata verdi) ama kullanılabilir veri varsa `partial`; hiçbir bölüm tamamlanamadıysa `failed`. Hız limiti, erişilemeyen repo veya kimlik hatasından sonra kalan bölümler denenmez. Hata kodu ve bölüm sonuçları kayda eklenir.
+- `success` ve `partial` çalıştırmalar repo kapsamını (`sync_completeness`: pencere, eksik bölümler, sınırlar, notlar) günceller. `last_successful_sync_at` yalnız `success` ile ilerler. Başarısız veya yarım kalan çalıştırma daha önce kaydedilmiş hiçbir veriyi silmez.
+- Çalıştırmalar uygulama sürecinin içinde arka planda ve sırayla (aynı anda bir tane) yürür; Redis/Celery gibi ayrı bir kuyruk yoktur. Bu yüzden uygulama tek worker süreciyle çalıştırılmalıdır (uvicorn ve container varsayılanı).
 
 **GitHub istemcisi (`app/integrations/github_client.py`, `github_models.py`):**
 

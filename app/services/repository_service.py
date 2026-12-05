@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from datetime import UTC, datetime
 from typing import Any, get_args
 
@@ -61,6 +61,20 @@ def repository_not_found() -> AppError:
         message="Bu kimlikle kayıtlı bir repository yok.",
         retryable=False,
     )
+
+
+@contextmanager
+def guarded_session(database: Database | None) -> Iterator[Session]:
+    """One unit of work; database problems become ``503 DATABASE_UNAVAILABLE``."""
+    if database is None:
+        raise database_unavailable("not_configured")
+    try:
+        with database.session_scope() as session:
+            yield session
+    except DatabaseIdentityError:
+        raise database_unavailable("identity_mismatch") from None
+    except (DatabaseUnavailableError, OperationalError, InterfaceError, PoolTimeoutError):
+        raise database_unavailable("unreachable") from None
 
 
 def _parse_timestamp(value: Any) -> datetime | None:
@@ -115,17 +129,8 @@ class RepositoryService:
         self._caps = caps
 
     # ------------------------------------------------------------------ unit of work
-    @contextmanager
-    def _session(self) -> Iterator[Session]:
-        if self._database is None:
-            raise database_unavailable("not_configured")
-        try:
-            with self._database.session_scope() as session:
-                yield session
-        except DatabaseIdentityError:
-            raise database_unavailable("identity_mismatch") from None
-        except (DatabaseUnavailableError, OperationalError, InterfaceError, PoolTimeoutError):
-            raise database_unavailable("unreachable") from None
+    def _session(self) -> AbstractContextManager[Session]:
+        return guarded_session(self._database)
 
     # ------------------------------------------------------------------ commands
     async def add(self, raw: str) -> tuple[RepositoryResponse, bool]:

@@ -4,7 +4,8 @@
 * :class:`SyncOutcome` - ``complete`` / ``partial`` / ``failed`` of one section.
 * :func:`check_repository` - the GitHub repository must belong to the local row.
 * :func:`store_pages` - store each GitHub page in its own short transaction as soon as
-  it arrives; a GitHub error ends reading but keeps the pages already stored.
+  it arrives; a GitHub error ends reading but keeps the pages already stored. An optional
+  progress callback lets the sync orchestrator record counts while a section runs.
 """
 
 from __future__ import annotations
@@ -75,12 +76,21 @@ class WriteCounts(Protocol):
     def updated(self) -> int: ...
 
 
+ProgressCallback = Callable[[int], None]
+"""Called (in a worker thread) after each stored page with the section's processed count."""
+
+
 async def store_pages[T](
     stream: GitHubPageStream[T],
     write: Callable[[tuple[T, ...]], WriteCounts],
     into: StoredPages | None = None,
+    progress: ProgressCallback | None = None,
 ) -> StoredPages:
-    """Write every page of ``stream`` with ``write`` (run in a worker thread)."""
+    """Write every page of ``stream`` with ``write`` (run in a worker thread).
+
+    ``progress`` receives ``inserted + updated`` so far after every stored page; it only
+    reports progress and must not raise for GitHub reasons.
+    """
     stored = into if into is not None else StoredPages()
     try:
         async for page in stream:
@@ -88,6 +98,8 @@ async def store_pages[T](
             stored.inserted += counts.inserted
             stored.updated += counts.updated
             stored.pages += 1
+            if progress is not None:
+                await run_in_threadpool(progress, stored.inserted + stored.updated)
     except GitHubError as exc:
         stored.error = exc
     return stored

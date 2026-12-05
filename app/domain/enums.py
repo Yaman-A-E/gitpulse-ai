@@ -31,6 +31,18 @@ class SyncStatus(StrEnum):
 ACTIVE_SYNC_STATUSES: frozenset[SyncStatus] = frozenset({SyncStatus.QUEUED, SyncStatus.RUNNING})
 
 
+class SyncStage(StrEnum):
+    """Where a sync run is (API_CONTRACT §4.2). ``completed`` never hides the status."""
+
+    QUEUED = "queued"
+    COMMITS = "commits"
+    PULL_REQUESTS = "pull_requests"
+    ISSUES = "issues"
+    RELATIONS = "relations"
+    FINALIZING = "finalizing"
+    COMPLETED = "completed"
+
+
 class ItemState(StrEnum):
     """GitHub state of a pull request or a real issue (merged is ``merged_at``, not a state)."""
 
