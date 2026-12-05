@@ -31,6 +31,7 @@ from app.db.session import Database
 from app.integrations.github_client import GitHubClient
 from app.integrations.github_models import GitHubIssue, GitHubRepository
 from app.services.sync_common import (
+    ProgressCallback,
     StoredPages,
     SyncOutcome,
     check_repository,
@@ -84,7 +85,13 @@ class IssueSyncService:
         self._sync_days = sync_days
         self._clock = clock
 
-    async def sync(self, repository_id: int, repo: GitHubRepository) -> IssueSyncResult:
+    async def sync(
+        self,
+        repository_id: int,
+        repo: GitHubRepository,
+        *,
+        progress: ProgressCallback | None = None,
+    ) -> IssueSyncResult:
         await run_in_threadpool(self._check_repository, repository_id, repo)
         started = self._clock()
         window_from, window_to = sync_window(started, self._sync_days)
@@ -98,7 +105,7 @@ class IssueSyncService:
         open_stream = self._github.stream_issues(
             repo, max_items=self._max, state="open", sort="created", direction="desc"
         )
-        await store_pages(open_stream, write, into=stored)
+        await store_pages(open_stream, write, into=stored, progress=progress)
         pages = open_stream.pages
         pull_requests_skipped = open_stream.skipped_pull_requests
         rejected.update(open_stream.rejected)
@@ -117,7 +124,7 @@ class IssueSyncService:
                     direction="desc",
                     since=window_from,
                 )
-                await store_pages(closed_stream, write, into=stored)
+                await store_pages(closed_stream, write, into=stored, progress=progress)
                 pages += closed_stream.pages
                 pull_requests_skipped += closed_stream.skipped_pull_requests
                 rejected.update(closed_stream.rejected)

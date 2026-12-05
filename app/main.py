@@ -26,6 +26,7 @@ from app.core.origin import register_origin_guard
 from app.db.session import Database
 from app.db.target import application_target
 from app.integrations.github_client import GitHubClient
+from app.services.sync_service import SyncLimits, SyncRunner, SyncService
 from app.services.system_status import (
     DatabaseHealthProbe,
     DatabaseProbe,
@@ -35,6 +36,27 @@ from app.services.system_status import (
 from app.web.routes import mount_web
 
 logger = logging.getLogger("gitpulse.app")
+
+
+def sync_limits(settings: Settings) -> SyncLimits:
+    return SyncLimits(
+        max_commits=settings.GITPULSE_MAX_COMMITS,
+        max_pull_requests=settings.GITPULSE_MAX_PRS,
+        max_issues=settings.GITPULSE_MAX_ISSUES,
+        sync_days=settings.GITPULSE_SYNC_DAYS,
+    )
+
+
+async def _recover_sync_runs(runner: SyncRunner) -> None:
+    """Runs left ``queued``/``running`` by a stopped process become ``interrupted``.
+
+    Best effort: if the database is not reachable now, the app still starts; a later
+    sync request of the same repository interrupts such a leftover run before queuing.
+    """
+    try:
+        await runner.recover()
+    except Exception:
+        logger.warning("sync_recovery_skipped", extra={"reason": "database_unavailable"})
 
 
 def create_app(
@@ -50,6 +72,8 @@ def create_app(
     connects until startup verification or the first request). The read-only GitHub
     client is opened on startup and closed on shutdown; tests may inject one (for
     example with a mock transport). It contacts GitHub only when a later feature asks.
+    With a database, the in-process sync runner is created on startup (after marking
+    runs left active by an earlier process ``interrupted``) and closed on shutdown.
     """
     resolved = settings if settings is not None else load_settings()
     configure_logging(resolved.GITPULSE_LOG_LEVEL, resolved.secret_values())
@@ -69,12 +93,21 @@ def create_app(
     async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
         client = github_client or GitHubClient.from_settings(resolved)
         app_.state.github_client = client
+        runner: SyncRunner | None = None
         try:
             if database is not None:
                 # Identity is verified on every new connection; this logs the result once.
                 await run_in_threadpool(database.verify_on_startup)
+                runner = SyncRunner(
+                    SyncService(database=database, github=client, limits=sync_limits(resolved))
+                )
+                app_.state.sync_runner = runner
+                await _recover_sync_runs(runner)
             yield
         finally:
+            if runner is not None:
+                await runner.aclose()  # running syncs become ``interrupted``
+            app_.state.sync_runner = None
             await client.aclose()
             app_.state.github_client = None
             if database is not None:
@@ -90,6 +123,7 @@ def create_app(
     app.state.settings = resolved
     app.state.database = database
     app.state.github_client = None
+    app.state.sync_runner = None
     app.state.system_status = SystemStatusService(probe)
 
     register_error_handlers(app)
