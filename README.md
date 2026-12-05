@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit ve pull request senkronizasyon servisleri bulunur. Issue senkronizasyonu ve senkronizasyonu başlatan API henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri bulunur. Senkronizasyonu başlatan API henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -155,6 +155,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Hiç senkronize edilmemiş repo `sync_status = never_synced` gösterir; diğer durumlar en son senkronizasyon kaydından gelir.
 - **Aynı-origin koruması:** Değişiklik yapan bütün istekler (`POST/PUT/PATCH/DELETE`), başka bir siteden geldiği anlaşılırsa `403 ORIGIN_NOT_ALLOWED` ile reddedilir. Tarayıcının gönderdiği `Origin` yalnız `http://127.0.0.1:<port>`, `http://localhost:<port>` veya `http://[::1]:<port>` olabilir ve isteğin gittiği adresle aynı olmalıdır. `Origin` göndermeyen araçlar (curl, betikler) etkilenmez.
 - Veritabanı yapılandırılmamışsa ya da erişilemiyorsa bu uçlar `503 DATABASE_UNAVAILABLE` döner. Veritabanı yapılandırılmamışsa GitHub'a hiç istek atılmaz.
+
 **Commit senkronizasyonu (`app/services/commit_sync.py`):**
 
 - Yalnız varsayılan dalın commit'leri okunur; diğer dallar okunmaz ve "bütün commit'ler" diye sunulmaz.
@@ -163,6 +164,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Kayıt `(repository_id, sha)` üzerinde tekildir: tekrar senkronizasyon yeni satır üretmez, mesaj/yazar/tarih/URL ve `synced_at` güncellenir. Aynı SHA farklı repolarda ayrı satırdır. Hiçbir commit silinmez.
 - Yazarı GitHub hesabına bağlı olmayan commit'lerde `author_login` boş kalır. Tarihler UTC'ye çevrilir. Satır istatistikleri (`stats_json`) toplu çekilmez ve boş (NULL) kalır; 0 yazılmaz.
 - Sonuç `complete`, `partial` veya `failed` olur. `partial`: commit sınırına ulaşıldı ya da en az bir sayfa yazıldıktan sonra GitHub hata verdi. `failed`: hiçbir şey yazılmadan GitHub hata verdi. Hata kodu sonuca eklenir.
+
 **Pull request senkronizasyonu (`app/services/pull_request_sync.py`):**
 
 - İki okuma yapılır: şu an açık olan bütün PR'lar (ne kadar eski olursa olsun) ve pencere içinde güncellenmiş kapalı/merge edilmiş PR'lar. Böylece 90 günden önce açılmış ama hâlâ açık bir PR kaybolmaz.
@@ -170,6 +172,15 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Kayıt `(repository_id, number)` üzerinde tekildir. Başlık, açıklama, durum, draft ve tarihler son GitHub verisiyle güncellenir; yeniden açılan PR'ın `closed_at`/`merged_at` alanları boşalır. Daha eski tarihli bir yanıt yeni kaydın üstüne yazılmaz. Hiçbir PR silinmez.
 - Merge edilmiş PR `merged_at` ile belirlenir; `closed` ama `merged_at` boş olan PR merge edilmeden kapatılmıştır.
 - Sayfalar commit senkronizasyonundaki gibi geldiği anda yazılır; sonuç `complete` / `partial` / `failed` olarak döner.
+
+**Issue senkronizasyonu (`app/services/issue_sync.py`):**
+
+- GitHub'ın `/issues` listesi PR'ları da döndürür; `pull_request` alanı olan öğeler issue tablosuna yazılmaz, issue sayısına girmez ve issue sınırını kullanmaz. Yalnız kaç tane atlandığı sonuca eklenir.
+- PR senkronizasyonundaki gibi iki okuma yapılır: şu an açık olan bütün issue'lar (ne kadar eski olursa olsun) ve pencere içinde güncellenmiş kapalı issue'lar (GitHub'ın `since` filtresiyle). İkisi birlikte bütün durumları kapsar.
+- `GITPULSE_MAX_ISSUES` (500) iki okuma için ortaktır; önce açık issue'lar alınır. Sınıra ulaşılırsa sonuç `partial` olur.
+- Kayıt `(repository_id, number)` üzerinde tekildir. Başlık, açıklama (boş olabilir), durum ve tarihler son GitHub verisiyle güncellenir; yeniden açılan issue'nun `closed_at` alanı boşalır. Daha eski tarihli bir yanıt yeni kaydın üstüne yazılmaz. Hiçbir issue silinmez ve GitHub'daki issue'lar değiştirilmez.
+- Sayfalar geldiği anda yazılır; sonuç `complete` / `partial` / `failed` olarak döner.
+
 **GitHub istemcisi (`app/integrations/github_client.py`, `github_models.py`):**
 
 - Yalnız `https://api.github.com` adresine, yalnız `GET` isteği gider. Kullanıcının yazdığı bir URL'ye hiçbir zaman istek atılmaz; repository yalnız doğrulanmış `owner/name` parçalarıyla (harf, rakam, `-`, `.`, `_`) yola eklenir. Her istek gönderilmeden hemen önce adres bir kez daha denetlenir.

@@ -1,7 +1,7 @@
 """Data access for ``pull_requests`` (WP-08).
 
 Pull requests are upserted on ``(repository_id, number)``
-(``uq_pull_requests_repository_id_number``, DATABASE_SCHEMA §5): the latest GitHub state
+(``uq_pull_requests_repository_id_number``, DATABASE_SCHEMA §6): the latest GitHub state
 replaces title, body, state, draft and the dates, so a reopened pull request gets
 ``closed_at``/``merged_at`` back to NULL. A row is only overwritten by data that is at
 least as new (``updated_at``), so an older answer can never roll a pull request back.
