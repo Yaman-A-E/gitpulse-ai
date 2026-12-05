@@ -645,10 +645,32 @@ class GitHubClient:
         since: datetime | None = None,
     ) -> GitHubListResult[GitHubIssue]:
         """Real issues only: pull requests returned by ``/issues`` are counted, not kept."""
+        stream = self.stream_issues(
+            repo, max_items=max_items, state=state, sort=sort, direction=direction, since=since
+        )
+        items: list[GitHubIssue] = []
+        async for page in stream:
+            items.extend(page)
+        return stream.result(items)
+
+    def stream_issues(
+        self,
+        repo: GitHubRepository,
+        *,
+        max_items: int,
+        state: ItemStateFilter = "all",
+        sort: SortField = "updated",
+        direction: SortDirection = "desc",
+        since: datetime | None = None,
+    ) -> GitHubPageStream[GitHubIssue]:
+        """Real issues page by page. ``since`` is GitHub's own filter (issues updated at or
+        after it). Pull requests returned by ``/issues`` are skipped and counted in
+        ``skipped_pull_requests``; they do not use the item budget."""
         params = self._list_params(state, sort, direction)
         if since is not None:
             params["since"] = _iso_z(since, "since")
-        return await self._collect(
+        return GitHubPageStream(
+            self,
             repo,
             "/issues",
             params,
