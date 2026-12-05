@@ -21,35 +21,29 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, time, timedelta
-from enum import StrEnum
+from datetime import UTC, datetime
 
 from starlette.concurrency import run_in_threadpool
 
-from app.db.models import RepositoryRow
 from app.db.repositories.commit_store import CommitWriteResult, upsert_commits
 from app.db.session import Database
-from app.integrations.github_client import GitHubClient, GitHubError
+from app.integrations.github_client import GitHubClient
 from app.integrations.github_models import GitHubCommit, GitHubRepository
-from app.services.repository_service import repository_not_found
+from app.services.sync_common import (
+    SyncOutcome,
+    check_repository,
+    outcome_of,
+    store_pages,
+    sync_window,
+)
 
 logger = logging.getLogger("gitpulse.sync.commits")
-
-
-class CommitSyncOutcome(StrEnum):
-    COMPLETE = "complete"
-    PARTIAL = "partial"
-    FAILED = "failed"
-
-
-class RepositoryMismatchError(ValueError):
-    """The GitHub repository does not belong to the local repository row."""
 
 
 @dataclass(frozen=True)
 class CommitSyncResult:
     repository_id: int
-    outcome: CommitSyncOutcome
+    outcome: SyncOutcome
     window_from: datetime
     window_to: datetime
     pages: int
@@ -64,17 +58,6 @@ class CommitSyncResult:
     @property
     def commits_processed(self) -> int:
         return self.inserted + self.updated
-
-
-def commit_window(now: datetime, days: int) -> tuple[datetime, datetime]:
-    """``[(today UTC - (days - 1)) 00:00Z, now]`` - the API's default reporting period."""
-    if now.tzinfo is None or now.utcoffset() is None:
-        raise ValueError("now must be timezone-aware")
-    if days < 1:
-        raise ValueError("days must be at least 1")
-    current = now.astimezone(UTC)
-    first_day = current.date() - timedelta(days=days - 1)
-    return datetime.combine(first_day, time.min, tzinfo=UTC), current
 
 
 def _utc_now() -> datetime:
@@ -101,35 +84,22 @@ class CommitSyncService:
         """Read the window's commits from GitHub and upsert them page by page."""
         await run_in_threadpool(self._check_repository, repository_id, repo)
         started = self._clock()
-        window_from, window_to = commit_window(started, self._sync_days)
+        window_from, window_to = sync_window(started, self._sync_days)
         stream = self._github.stream_commits(
             repo, max_items=self._max_commits, since=window_from, until=window_to
         )
-        inserted = updated = stored_pages = 0
-        error: GitHubError | None = None
-        try:
-            async for page in stream:
-                written = await run_in_threadpool(self._write_page, repository_id, page, started)
-                inserted += written.inserted
-                updated += written.updated
-                stored_pages += 1
-        except GitHubError as exc:
-            error = exc
-
-        if error is not None:
-            outcome = CommitSyncOutcome.PARTIAL if stored_pages else CommitSyncOutcome.FAILED
-        elif stream.truncated:
-            outcome = CommitSyncOutcome.PARTIAL
-        else:
-            outcome = CommitSyncOutcome.COMPLETE
+        stored = await store_pages(
+            stream, lambda page: self._write_page(repository_id, page, started)
+        )
+        error = stored.error
         result = CommitSyncResult(
             repository_id=repository_id,
-            outcome=outcome,
+            outcome=outcome_of(stored, budget_reached=stream.truncated),
             window_from=window_from,
             window_to=window_to,
             pages=stream.pages,
-            inserted=inserted,
-            updated=updated,
+            inserted=stored.inserted,
+            updated=stored.updated,
             cap_reached=stream.truncated,
             repository_empty=stream.repository_empty,
             rejected=dict(stream.rejected),
@@ -140,10 +110,10 @@ class CommitSyncService:
             "commit_sync_finished",
             extra={
                 "repository_id": repository_id,
-                "outcome": outcome.value,
+                "outcome": result.outcome.value,
                 "pages": result.pages,
-                "inserted": inserted,
-                "updated": updated,
+                "inserted": result.inserted,
+                "updated": result.updated,
                 "rejected": sum(result.rejected.values()),
                 "cap_reached": result.cap_reached,
                 "error_code": result.error_code,
@@ -152,13 +122,7 @@ class CommitSyncService:
         return result
 
     def _check_repository(self, repository_id: int, repo: GitHubRepository) -> None:
-        with self._database.session_scope() as session:
-            row = session.get(RepositoryRow, repository_id)
-            if row is None:
-                raise repository_not_found()
-            if row.github_id != repo.github_id:
-                # Never store one repository's commits under another repository's id.
-                raise RepositoryMismatchError("GitHub repository does not match the local row")
+        check_repository(self._database, repository_id, repo)
 
     def _write_page(
         self, repository_id: int, page: tuple[GitHubCommit, ...], synced_at: datetime
