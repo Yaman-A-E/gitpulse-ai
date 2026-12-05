@@ -572,6 +572,31 @@ class GitHubClient:
         updated_since: datetime | None = None,
     ) -> GitHubListResult[GitHubPullRequest]:
         """``GET /repos/{o}/{r}/pulls``; with ``updated_since`` stops at older items."""
+        stream = self.stream_pull_requests(
+            repo,
+            max_items=max_items,
+            state=state,
+            sort=sort,
+            direction=direction,
+            updated_since=updated_since,
+        )
+        items: list[GitHubPullRequest] = []
+        async for page in stream:
+            items.extend(page)
+        return stream.result(items)
+
+    def stream_pull_requests(
+        self,
+        repo: GitHubRepository,
+        *,
+        max_items: int,
+        state: ItemStateFilter = "all",
+        sort: SortField = "updated",
+        direction: SortDirection = "desc",
+        updated_since: datetime | None = None,
+    ) -> GitHubPageStream[GitHubPullRequest]:
+        """Pull requests page by page; with ``updated_since`` the stream stops at the first
+        pull request updated before it (requires ``sort=updated``, ``direction=desc``)."""
         params = self._list_params(state, sort, direction)
         stop_before: Callable[[GitHubPullRequest], bool] | None = None
         if updated_since is not None:
@@ -583,7 +608,8 @@ class GitHubClient:
             def stop_before(pr: GitHubPullRequest) -> bool:
                 return pr.updated_at < limit
 
-        return await self._collect(
+        return GitHubPageStream(
+            self,
             repo,
             "/pulls",
             params,

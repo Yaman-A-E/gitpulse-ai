@@ -21,12 +21,8 @@ from app.core.errors import AppError
 from app.db.repositories import repository_store
 from app.db.session import Database
 from app.integrations.github_models import GitHubRepository
-from app.services.commit_sync import (
-    CommitSyncOutcome,
-    CommitSyncResult,
-    CommitSyncService,
-    RepositoryMismatchError,
-)
+from app.services.commit_sync import CommitSyncResult, CommitSyncService
+from app.services.sync_common import RepositoryMismatchError, SyncOutcome
 from tests.conftest import REPO_ROOT
 from tests.support.ephemeral_db import EphemeralDatabase
 from tests.support.fake_github import (
@@ -146,7 +142,7 @@ def test_two_pages_are_stored_once_and_a_resync_adds_no_rows(sync_db: Database) 
     _two_pages(fake)
     first = _sync(sync_db, fake, repo_id)
     assert (first.outcome, first.inserted, first.updated, first.pages) == (
-        CommitSyncOutcome.COMPLETE, 150, 0, 2,
+        SyncOutcome.COMPLETE, 150, 0, 2,
     )  # fmt: skip
     rows = _rows(sync_db, repo_id)
     assert len(rows) == 150 and len({r["sha"] for r in rows}) == 150
@@ -180,7 +176,7 @@ def test_commit_fields_are_normalised_and_unknown_values_stay_null(sync_db: Data
     odd["commit"]["author"] = None
     fake = FakeGitHub()
     fake.add(COMMITS, json_response([odd, commit_payload(6)]))
-    assert _sync(sync_db, fake, repo_id).outcome is CommitSyncOutcome.COMPLETE
+    assert _sync(sync_db, fake, repo_id).outcome is SyncOutcome.COMPLETE
     rows = {r["sha"]: r for r in _rows(sync_db, repo_id)}
     stored = rows[sha(5)]
     assert stored["author_login"] is None and stored["authored_at"] is None
@@ -226,13 +222,13 @@ def test_github_failure_on_page_two_keeps_page_one(sync_db: Database) -> None:
     fake = FakeGitHub()
     _two_pages(fake, second=httpx2.Response(502))
     result = _sync(sync_db, fake, repo_id)
-    assert result.outcome is CommitSyncOutcome.PARTIAL
+    assert result.outcome is SyncOutcome.PARTIAL
     assert (result.error_code, result.error_reason) == ("GITHUB_UPSTREAM_ERROR", "server_error")
     assert len(_rows(sync_db, repo_id)) == 100
 
     fake = FakeGitHub()
     _two_pages(fake)
-    assert _sync(sync_db, fake, repo_id).outcome is CommitSyncOutcome.COMPLETE
+    assert _sync(sync_db, fake, repo_id).outcome is SyncOutcome.COMPLETE
     assert len(_rows(sync_db, repo_id)) == 150
 
 
@@ -242,7 +238,7 @@ def test_github_failure_on_page_one_stores_nothing(sync_db: Database) -> None:
     fake.add(COMMITS, json_response({"message": "Not Found"}, 404))
     result = _sync(sync_db, fake, repo_id)
     assert (result.outcome, result.error_code) == (
-        CommitSyncOutcome.FAILED, "GITHUB_REPOSITORY_UNAVAILABLE",
+        SyncOutcome.FAILED, "GITHUB_REPOSITORY_UNAVAILABLE",
     )  # fmt: skip
     assert _rows(sync_db, repo_id) == []
 
@@ -254,7 +250,7 @@ def test_commit_budget_stops_at_the_cap_and_reports_partial(sync_db: Database) -
     _two_pages(fake)
     result = _sync(sync_db, fake, repo_id, max_commits=120)
     assert (result.outcome, result.cap_reached, result.inserted) == (
-        CommitSyncOutcome.PARTIAL, True, 120,
+        SyncOutcome.PARTIAL, True, 120,
     )  # fmt: skip
     assert len(_rows(sync_db, repo_id)) == 120
 

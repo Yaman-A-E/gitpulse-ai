@@ -41,14 +41,20 @@ def link_next(url: str) -> dict[str, str]:
 
 
 class FakeGitHub:
-    """Routes ``(path, page)`` to queued replies; the last reply of a queue repeats."""
+    """Routes ``(path, page[, state])`` to queued replies; the last reply of a queue repeats.
+
+    ``state`` is only needed when one test reads the same list endpoint with different
+    ``state=`` values (e.g. open and closed pull requests); routes without it match any.
+    """
 
     def __init__(self) -> None:
-        self._routes: dict[tuple[str, str | None], deque[Reply]] = defaultdict(deque)
+        self._routes: dict[tuple[str, str | None, str | None], deque[Reply]] = defaultdict(deque)
         self.requests: list[httpx2.Request] = []
 
-    def add(self, path: str, *replies: Reply, page: str | None = None) -> None:
-        self._routes[(path, page)].extend(replies)
+    def add(
+        self, path: str, *replies: Reply, page: str | None = None, state: str | None = None
+    ) -> None:
+        self._routes[(path, page, state)].extend(replies)
 
     def handler(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
@@ -57,9 +63,11 @@ class FakeGitHub:
         assert url.scheme == "https", "plain HTTP must never be used"
         assert url.host == "api.github.com", f"request escaped to another host: {url.host}"
         assert url.port in (None, 443)
-        key = (url.path, url.params.get("page"))
-        queue = self._routes.get(key)
-        assert queue, f"unexpected request in test: {url.path} page={key[1]}"
+        page = url.params.get("page")
+        queue = self._routes.get((url.path, page, url.params.get("state"))) or self._routes.get(
+            (url.path, page, None)
+        )
+        assert queue, f"unexpected request in test: {url.path} page={page}"
         reply = queue[0] if len(queue) == 1 else queue.popleft()
         if isinstance(reply, Exception):
             raise reply

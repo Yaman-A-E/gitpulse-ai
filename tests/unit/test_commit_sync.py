@@ -13,12 +13,8 @@ import pytest
 from app.db.repositories.commit_store import CommitWriteResult
 from app.db.session import Database
 from app.integrations.github_models import GitHubCommit, GitHubRepository
-from app.services.commit_sync import (
-    CommitSyncOutcome,
-    CommitSyncResult,
-    CommitSyncService,
-    commit_window,
-)
+from app.services.commit_sync import CommitSyncResult, CommitSyncService
+from app.services.sync_common import SyncOutcome, sync_window
 from tests.support.fake_github import (
     API,
     FULL,
@@ -69,7 +65,7 @@ def _next_plain(page: int) -> dict[str, str]:
 
 
 def test_window_is_the_api_default_period_in_utc_days() -> None:
-    since, until = commit_window(NOW, 90)
+    since, until = sync_window(NOW, 90)
     assert since == datetime(2026, 8, 23, tzinfo=UTC)
     assert (until - since).days == 89 and until == NOW
     assert (NOW.date() - since.date()).days + 1 == 90  # 90 calendar days, both ends included
@@ -78,7 +74,7 @@ def test_window_is_the_api_default_period_in_utc_days() -> None:
 def test_window_uses_the_utc_calendar_day() -> None:
     istanbul = timezone(timedelta(hours=3))
     local_after_midnight = datetime(2026, 11, 21, 1, 30, tzinfo=istanbul)  # 2026-11-20 22:30Z
-    since, until = commit_window(local_after_midnight, 1)
+    since, until = sync_window(local_after_midnight, 1)
     assert since == datetime(2026, 11, 20, tzinfo=UTC)
     assert until == datetime(2026, 11, 20, 22, 30, tzinfo=UTC) and until.tzinfo == UTC
 
@@ -86,7 +82,7 @@ def test_window_uses_the_utc_calendar_day() -> None:
 @pytest.mark.parametrize(("now", "days"), [(datetime(2026, 11, 20), 90), (NOW, 0)])
 def test_window_rejects_naive_time_or_empty_period(now: datetime, days: int) -> None:
     with pytest.raises(ValueError):
-        commit_window(now, days)
+        sync_window(now, days)
 
 
 # ------------------------------------------------------------------ page stream
@@ -183,7 +179,7 @@ def test_complete_sync_reads_the_window_and_stores_every_page() -> None:
     fake.add(f"/repositories/{REPO_ID}/commits", json_response(_page(101, 50)), page="2")
     service = RecordingSync(fake)
     result = _sync(service)
-    assert result.outcome is CommitSyncOutcome.COMPLETE
+    assert result.outcome is SyncOutcome.COMPLETE
     assert (result.pages, result.inserted, result.commits_processed) == (2, 150, 150)
     assert [len(p) for p in service.pages] == [100, 50]
     assert service.synced_at == [NOW, NOW]
@@ -203,7 +199,7 @@ def test_commit_budget_makes_the_result_partial() -> None:
     service = RecordingSync(fake, max_commits=120)
     result = _sync(service)
     assert (result.outcome, result.cap_reached, result.inserted) == (
-        CommitSyncOutcome.PARTIAL,
+        SyncOutcome.PARTIAL,
         True,
         120,
     )
@@ -219,7 +215,7 @@ def test_github_failure_after_a_stored_page_is_partial() -> None:
     )
     service = RecordingSync(fake)
     result = _sync(service)
-    assert result.outcome is CommitSyncOutcome.PARTIAL
+    assert result.outcome is SyncOutcome.PARTIAL
     assert (result.error_code, result.error_reason) == ("GITHUB_RATE_LIMITED", "primary")
     assert result.inserted == 100 and not result.cap_reached
 
@@ -229,7 +225,7 @@ def test_github_failure_before_anything_was_stored_is_failed() -> None:
     fake.add(COMMITS, httpx2.Response(500))
     service = RecordingSync(fake)
     result = _sync(service)
-    assert result.outcome is CommitSyncOutcome.FAILED
+    assert result.outcome is SyncOutcome.FAILED
     assert (result.error_code, result.inserted, service.pages) == ("GITHUB_UPSTREAM_ERROR", 0, [])
 
 
@@ -238,7 +234,7 @@ def test_empty_repository_is_a_complete_empty_sync() -> None:
     fake.add(COMMITS, json_response({"message": "Git Repository is empty."}, 409))
     result = _sync(RecordingSync(fake))
     assert (result.outcome, result.repository_empty, result.inserted) == (
-        CommitSyncOutcome.COMPLETE,
+        SyncOutcome.COMPLETE,
         True,
         0,
     )
@@ -250,6 +246,6 @@ def test_rejected_commits_are_counted_not_stored() -> None:
     fake.add(COMMITS, json_response([commit_payload(1), bad]))
     service = RecordingSync(fake)
     result = _sync(service)
-    assert result.outcome is CommitSyncOutcome.COMPLETE
+    assert result.outcome is SyncOutcome.COMPLETE
     assert dict(result.rejected) == {"untrusted_html_url": 1}
     assert [c.sha for page in service.pages for c in page] == [commit_payload(1)["sha"]]
