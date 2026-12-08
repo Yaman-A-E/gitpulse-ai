@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from app import __version__
 from app.api.health import router as health_router
 from app.api.repositories import router as repositories_router
+from app.api.sync_runs import router as sync_runs_router
 from app.core.config import Settings, load_settings
 from app.core.errors import register_error_handlers
 from app.core.logging import configure_logging
@@ -130,6 +131,7 @@ def create_app(
     register_origin_guard(app)
     app.include_router(health_router)
     app.include_router(repositories_router)
+    app.include_router(sync_runs_router)
     mount_web(app)
 
     logger.info(

@@ -87,12 +87,12 @@ Hata gövdeleri **tam olarak** şu üst düzey alanları taşır:
 |---|---|---|
 | 400 | Sözdizimsel/anlamsal hatalı istek | `INVALID_REPOSITORY_INPUT`, `INVALID_QUERY` |
 | 403 | Başka siteden gelen değişiklik isteği (aynı-origin kuralı) | `ORIGIN_NOT_ALLOWED` |
-| 404 | Yerel kaynak yok / public repo bulunamadı | `REPOSITORY_NOT_FOUND`, `SESSION_NOT_FOUND`, `REPORT_NOT_FOUND`, `GITHUB_REPOSITORY_UNAVAILABLE` |
+| 404 | Yerel kaynak yok / public repo bulunamadı | `REPOSITORY_NOT_FOUND`, `SYNC_RUN_NOT_FOUND`, `SESSION_NOT_FOUND`, `REPORT_NOT_FOUND`, `GITHUB_REPOSITORY_UNAVAILABLE` |
 | 409 | Geçerli ama iş kuralı engeli | `SYNC_ALREADY_ACTIVE`, `NO_SYNC_DATA`, `STALE_SESSION_CONTEXT` |
 | 422 | Pydantic alan/tarih doğrulama | `VALIDATION_ERROR`, `INVALID_DATE_RANGE`, `DATE_RANGE_INCOMPLETE`, `DATE_RANGE_TOO_LARGE` |
 | 429 | Uygulama/GitHub hız limiti | `RATE_LIMITED`, `GITHUB_RATE_LIMITED` |
 | 502 | Haricî servis geçersiz/başarısız yanıtı | `GITHUB_UPSTREAM_ERROR`, `GITHUB_AUTH_FAILED` (sunucudaki GitHub token'ı reddedildi), `LLM_BAD_OUTPUT`, `LLM_UPSTREAM_ERROR` |
-| 503 | Gerekli AI yapılandırması yok veya geçici kullanılamaz | `LLM_NOT_CONFIGURED`, `LLM_UNAVAILABLE` |
+| 503 | Gerekli AI/veritabanı yapılandırması yok veya geçici kullanılamaz | `DATABASE_UNAVAILABLE`, `SYNC_UNAVAILABLE` (uygulama kapanırken yeni sync), `LLM_NOT_CONFIGURED`, `LLM_UNAVAILABLE` |
 | 504 | Haricî servis zaman aşımı | `UPSTREAM_TIMEOUT` |
 | 500 | Uygulama içi beklenmedik hata | `INTERNAL_ERROR` |
 
@@ -212,7 +212,8 @@ Query: `page`, `per_page`, opsiyonel `q` (maks. 100 karakter, yalnız yerel tam 
 }
 ```
 
-- Aynı repo için `queued`/`running` varsa `409 SYNC_ALREADY_ACTIVE`; aktif iş DB partial unique index ile de korunur.
+- Yanıt başlığında `Location: /api/sync-runs/{id}` bulunur.
+- Aynı repo için `queued`/`running` varsa `409 SYNC_ALREADY_ACTIVE` (`details.sync_run_id` etkin çalıştırmayı gösterir); aktif iş DB partial unique index ile de korunur. Yerel repo yoksa `404 REPOSITORY_NOT_FOUND`; gövde `{}` dışında alan içerirse `422 VALIDATION_ERROR`.
 - `sync_runs` oluşturma ile task queue tetikleme arasında hata olursa `queued` kaydı sahipsiz bırakılmaz; crash recovery `interrupted` semantiğini uygular.
 - Sync varsayılan son 90 günlük **default branch** commit'leri ve eski olsa bile hâlâ açık PR/issue kayıtları ile pencere içinde değişmiş/kapanmış kayıtları kapsar. Çekim başına varsayılan sınırlar: commit 1.000, PR 500, gerçek issue 500; üst sınır dolarsa `partial` notu.
 - Sync işi tek FastAPI process'inde kontrollü arka plan görevi olarak çalışır; worker sayısı 1, aynı repo eşzamanlı sync yasak. Repo dışı Docker/DB servisine dokunma.
@@ -236,7 +237,9 @@ Query: `page`, `per_page`, opsiyonel `q` (maks. 100 karakter, yalnız yerel tam 
 }
 ```
 
-- Kanonik `status`: `queued`, `running`, `success`, `partial`, `failed`, `interrupted`.
+- Kanonik `status`: `queued`, `running`, `success`, `partial`, `failed`, `interrupted`. Bilinmeyen çalıştırma `404 SYNC_RUN_NOT_FOUND`.
+- Polling: tarayıcı `status` terminal olana kadar (`success`, `partial`, `failed`, `interrupted`) yaklaşık 2 saniyede bir sorar; bir dakikadan uzun süren işte aralık 5 saniyeye çıkarılabilir. WebSocket gerekmez.
+- `coverage_notes` yalnız sabit not kodlarıdır (ör. `commits_cap_reached`, `pull_requests_failed`, `relations_skipped`); GitHub'dan gelen metin içermez.
 - `stage`: `queued`, `commits`, `pull_requests`, `issues`, `relations`, `finalizing`, `completed`; DB'nin `stage VARCHAR(40)` içinde saklanır. `completed` terminal aşama etiketidir; terminal `status` değerini gölgelemez.
 - Sayıların kaynağı `sync_runs.counts_json`, notların kaynağı redakte edilmiş `checkpoint_json`/repo kapsamıdır. `percent_complete` alanı **zorunlu değildir**: kesin tahmin edilemediği için varmış gibi uydurulmaz.
 - Önceki başarılı sync, yeni başarısız/partial sync nedeniyle silinmez; `last_successful_sync_at` yalnız tam başarılı sync'te güncellenir.

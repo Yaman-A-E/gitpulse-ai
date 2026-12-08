@@ -1,0 +1,18 @@
+{
+  "id": 42,
+  "repository_id": 7,
+  "created_at": "2026-11-20T16:45:00Z",
+  "status": "interrupted",
+  "stage": "commits",
+  "started_at": "2026-11-20T16:45:02Z",
+  "finished_at": "2026-11-20T16:45:20Z",
+  "data_cutoff_at": null,
+  "is_partial": true,
+  "counts": {
+    "commits_processed": 100,
+    "prs_processed": 0,
+    "issues_processed": 0
+  },
+  "error_code": "SYNC_INTERRUPTED",
+  "coverage_notes": []
+}
