@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü bulunur. Senkronizasyonu başlatan ve durumunu sorgulayan API henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü bulunur. Senkronizasyonu başlatan ve durumunu sorgulayan API henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -185,10 +185,25 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 - Her senkronizasyon `sync_runs` tablosunda bir kayıttır: `queued → running → success / partial / failed`. Uygulama kapanırken ya da yeniden başladığında yarım kalan kayıtlar `interrupted` olur; aynı repo için yeni bir senkronizasyon başlatılabilir.
 - Bir repo için aynı anda yalnız bir etkin (`queued`/`running`) çalıştırma olabilir; ikinci istek `409 SYNC_ALREADY_ACTIVE` ile reddedilir (veritabanındaki kısmi tekil indeks de bunu garanti eder).
-- Sıra: repo bilgisi GitHub'dan doğrulanır (GitHub ID değişmişse çalıştırma `failed` olur), ardından commit'ler, PR'lar ve issue'lar aynı zaman penceresiyle okunur. Her yazılan sayfadan sonra aşama (`stage`) ve işlenen sayılar kaydedilir; yüzde tahmini yapılmaz.
-- Sonuç: üç bölüm de eksiksizse `success`; bir kısmı eksik (sınıra ulaşıldı ya da GitHub hata verdi) ama kullanılabilir veri varsa `partial`; hiçbir bölüm tamamlanamadıysa `failed`. Hız limiti, erişilemeyen repo veya kimlik hatasından sonra kalan bölümler denenmez. Hata kodu ve bölüm sonuçları kayda eklenir.
+- Sıra: repo bilgisi GitHub'dan doğrulanır (GitHub ID değişmişse çalıştırma `failed` olur), ardından commit'ler, PR'lar ve issue'lar aynı zaman penceresiyle okunur ve son olarak ilişkiler (`relations`) kurulur. Her yazılan sayfadan sonra aşama (`stage`) ve işlenen sayılar kaydedilir; yüzde tahmini yapılmaz.
+- Sonuç: bütün bölümler (ilişkiler dahil) eksiksizse `success`; bir kısmı eksik (sınıra ulaşıldı ya da GitHub hata verdi) ama kullanılabilir veri varsa `partial`; hiçbir bölüm tamamlanamadıysa `failed`. Hız limiti, erişilemeyen repo veya kimlik hatasından sonra kalan bölümler denenmez. Hata kodu ve bölüm sonuçları kayda eklenir.
 - `success` ve `partial` çalıştırmalar repo kapsamını (`sync_completeness`: pencere, eksik bölümler, sınırlar, notlar) günceller. `last_successful_sync_at` yalnız `success` ile ilerler. Başarısız veya yarım kalan çalıştırma daha önce kaydedilmiş hiçbir veriyi silmez.
 - Çalıştırmalar uygulama sürecinin içinde arka planda ve sırayla (aynı anda bir tane) yürür; Redis/Celery gibi ayrı bir kuyruk yoktur. Bu yüzden uygulama tek worker süreciyle çalıştırılmalıdır (uvicorn ve container varsayılanı).
+
+**İlişkiler (`app/services/relation_sync.py`, `app/domain/references.py`):**
+
+Her ilişki kanıt derecesiyle saklanır; tarih yakınlığı veya benzer sözcükler hiçbir zaman ilişki sayılmaz.
+
+| İlişki | Kaynak | Kayıt | Anlamı |
+|---|---|---|---|
+| PR–commit | GitHub'ın PR commit listesi (`GET /pulls/{n}/commits`) | `pr_commit_links`, `verified_api` | Commit bu PR'ın listesinde. Commit'in varsayılan dalda olması gerekmez; varsayılan dala girdiği iddia edilmez. |
+| Issue–PR (GitHub bağlantısı) | Issue zaman çizelgesindeki `connected` / `disconnected` olayları | `issue_pr_links`, `verified_reference` / `verified` | GitHub'da issue ile PR birbirine bağlı (kapatma anahtar sözcüğü veya "Development" bölümünden elle bağlama). |
+| Issue–PR (metin) | PR başlık/açıklamasında issue'ya, issue metninde PR'a açık atıf | `issue_pr_links`, `explicit_text_reference` / `reference_only` | Yalnız atıf; issue'nun bu PR ile çözüldüğü veya kapatıldığı anlamına gelmez. |
+
+- Tanınan atıflar: `#12`, `GH-12`, `owner/repo#12` ve `https://github.com/owner/repo/issues/12` (veya `/pull/12`); yalnız aynı repo için. Başka repoya atıflar, kod blokları, satır içi kod ve HTML yorumları (PR şablonlarındaki örnekler) yok sayılır. Atıf yapılan numara bu repoda kayıtlı gerçek bir issue/PR değilse ilişki kurulmaz.
+- GitHub yalnız senkronizasyon kapsamındaki (açık veya pencere içinde güncellenmiş) PR ve issue'lar için, en son güncellenenden başlayarak okunur. Çalıştırma başına en çok 200 istek kullanılır; kalan varsa ilişkiler `partial` olur ve not düşülür. Metin atıfları GitHub'a istek atmadan, kayıtlı metinlerden her çalıştırmada yeniden hesaplanır.
+- Kaynağından kalkan ilişki silinir: PR'ın tam commit listesinde artık olmayan commit, bağlantısı kaldırılan issue–PR çifti, metinden çıkarılan atıf. Liste eksik geldiyse (kırpılmış ya da okunamayan öğe içeriyorsa) hiçbir ilişki silinmez; eksik zaman çizelgesinden doğrulanmış ilişki çıkarılmaz.
+- İlişkiler yalnız aynı repo içindeki kayıtlar arasında kurulabilir (veritabanında repo dahil bileşik yabancı anahtarlar).
 
 **GitHub istemcisi (`app/integrations/github_client.py`, `github_models.py`):**
 

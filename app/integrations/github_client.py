@@ -52,12 +52,14 @@ from app.integrations.github_models import (
     GitHubItemRejected,
     GitHubPullRequest,
     GitHubRepository,
+    GitHubTimelineEvent,
     RepoRef,
     is_pull_request_issue,
     normalize_commit,
     normalize_issue,
     normalize_pull_request,
     normalize_repository,
+    normalize_timeline_event,
 )
 
 logger = logging.getLogger("gitpulse.github")
@@ -70,6 +72,7 @@ MAX_CONNECTIONS = 4
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_PAGES_PER_LISTING = 50
 MAX_PR_COMMITS = 250  # GitHub returns at most 250 commits for a pull request.
+MAX_TIMELINE_EVENTS = 300  # timeline events read per issue (3 pages)
 
 TRANSIENT_BACKOFF_SECONDS: tuple[float, ...] = (1.0, 2.0, 4.0)
 MAX_JITTER_FRACTION = 0.25
@@ -378,6 +381,13 @@ class _Origin:
 # ---------------------------------------------------------------- helpers
 
 
+def _require_item_number(number: int) -> None:
+    if isinstance(number, bool) or not isinstance(number, int):
+        raise ValueError("number must be a positive integer")
+    if not 0 < number <= MAX_ITEM_NUMBER:
+        raise ValueError("number must be a positive integer")
+
+
 def _iso_z(value: datetime, name: str) -> str:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{name} must be timezone-aware")
@@ -622,16 +632,30 @@ class GitHubClient:
         self, repo: GitHubRepository, number: int, *, max_items: int = MAX_PR_COMMITS
     ) -> GitHubListResult[GitHubCommit]:
         """``GET /repos/{o}/{r}/pulls/{n}/commits`` (GitHub returns at most 250)."""
-        if isinstance(number, bool) or not isinstance(number, int):
-            raise ValueError("number must be a positive integer")
-        if not 0 < number <= MAX_ITEM_NUMBER:
-            raise ValueError("number must be a positive integer")
+        _require_item_number(number)
         return await self._collect(
             repo,
             f"/pulls/{number}/commits",
             {},
             lambda raw: normalize_commit(raw, repo.full_name),
             max_items=min(max_items, MAX_PR_COMMITS),
+        )
+
+    async def list_issue_timeline(
+        self, repo: GitHubRepository, number: int, *, max_items: int = MAX_TIMELINE_EVENTS
+    ) -> GitHubListResult[GitHubTimelineEvent]:
+        """``GET /repos/{o}/{r}/issues/{n}/timeline``: the issue's events, oldest first.
+
+        GitPulse reads it only for ``connected``/``disconnected`` (GitHub's own issue-PR
+        links); other events are reduced to their name.
+        """
+        _require_item_number(number)
+        return await self._collect(
+            repo,
+            f"/issues/{number}/timeline",
+            {},
+            normalize_timeline_event,
+            max_items=min(max_items, MAX_TIMELINE_EVENTS),
         )
 
     async def list_issues(
