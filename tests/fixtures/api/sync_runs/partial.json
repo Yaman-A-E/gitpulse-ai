@@ -1,0 +1,20 @@
+{
+  "id": 42,
+  "repository_id": 7,
+  "created_at": "2026-11-20T16:45:00Z",
+  "status": "partial",
+  "stage": "completed",
+  "started_at": "2026-11-20T16:45:02Z",
+  "finished_at": "2026-11-20T16:45:40Z",
+  "data_cutoff_at": "2026-11-20T16:45:02Z",
+  "is_partial": true,
+  "counts": {
+    "commits_processed": 140,
+    "prs_processed": 0,
+    "issues_processed": 9
+  },
+  "error_code": "UPSTREAM_TIMEOUT",
+  "coverage_notes": [
+    "pull_requests_failed"
+  ]
+}

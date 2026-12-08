@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -35,12 +36,18 @@ from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 
 from app.core.errors import AppError
-from app.db.models import RepositoryRow
+from app.db.models import RepositoryRow, SyncRunRow
 from app.db.repositories import repository_store, sync_run_store
 from app.db.session import Database
 from app.domain.enums import SyncStage, SyncStatus
 from app.integrations.github_client import GitHubClient, GitHubError
 from app.integrations.github_models import GitHubRepository, RepoRef
+from app.schemas.sync_runs import (
+    MAX_COVERAGE_NOTES,
+    SyncCounts,
+    SyncRunAccepted,
+    SyncRunResponse,
+)
 from app.services.commit_sync import CommitSyncService
 from app.services.issue_sync import IssueSyncService
 from app.services.pull_request_sync import PullRequestSyncService
@@ -529,6 +536,80 @@ def _notes(state: _RunState) -> list[str]:
             notes.append("repository_empty")
         notes.extend(report.extra_notes)
     return notes
+
+
+_NOTE_CODE = re.compile(r"[a-z][a-z_]{0,59}")
+
+
+def sync_run_not_found() -> AppError:
+    return AppError(
+        status_code=404,
+        code="SYNC_RUN_NOT_FOUND",
+        message="Bu kimlikle kayıtlı bir senkronizasyon çalıştırması yok.",
+        retryable=False,
+    )
+
+
+def _count(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return 0
+    return value
+
+
+def to_sync_run_response(run: SyncRunRow) -> SyncRunResponse:
+    """API view of a run (API_CONTRACT §4.2): counts from ``counts_json``, notes only as
+    fixed codes from ``checkpoint_json`` (no upstream text can reach the browser)."""
+    counts = run.counts_json if isinstance(run.counts_json, dict) else {}
+    checkpoint = run.checkpoint_json if isinstance(run.checkpoint_json, dict) else {}
+    raw_notes = checkpoint.get("notes")
+    notes = (
+        [n for n in raw_notes if isinstance(n, str) and _NOTE_CODE.fullmatch(n)]
+        if isinstance(raw_notes, list)
+        else []
+    )
+    return SyncRunResponse(
+        id=run.id,
+        repository_id=run.repository_id,
+        status=run.status,
+        stage=run.stage,
+        created_at=run.created_at,
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+        data_cutoff_at=run.data_cutoff_at,
+        is_partial=run.is_partial,
+        counts=SyncCounts(
+            commits_processed=_count(counts.get("commits_processed")),
+            prs_processed=_count(counts.get("prs_processed")),
+            issues_processed=_count(counts.get("issues_processed")),
+        ),
+        error_code=run.error_code,
+        coverage_notes=notes[:MAX_COVERAGE_NOTES],
+    )
+
+
+def accepted_response(run: QueuedRun) -> SyncRunAccepted:
+    return SyncRunAccepted(
+        sync_run_id=run.id,
+        repository_id=run.repository_id,
+        status=run.status,
+        stage=run.stage,
+        created_at=run.created_at,
+        status_url=f"/api/sync-runs/{run.id}",
+    )
+
+
+class SyncRunReader:
+    """Read side of ``sync_runs`` for ``GET /api/sync-runs/{id}``."""
+
+    def __init__(self, database: Database | None) -> None:
+        self._database = database
+
+    def get(self, run_id: int) -> SyncRunResponse:
+        with guarded_session(self._database) as session:
+            run = sync_run_store.get_run(session, run_id)
+            if run is None:
+                raise sync_run_not_found()
+            return to_sync_run_response(run)
 
 
 class SyncRunner:

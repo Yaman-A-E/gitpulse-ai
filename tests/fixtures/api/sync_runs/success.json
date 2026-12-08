@@ -1,0 +1,18 @@
+{
+  "id": 42,
+  "repository_id": 7,
+  "created_at": "2026-11-20T16:45:00Z",
+  "status": "success",
+  "stage": "completed",
+  "started_at": "2026-11-20T16:45:02Z",
+  "finished_at": "2026-11-20T16:46:10Z",
+  "data_cutoff_at": "2026-11-20T16:45:02Z",
+  "is_partial": false,
+  "counts": {
+    "commits_processed": 140,
+    "prs_processed": 23,
+    "issues_processed": 9
+  },
+  "error_code": null,
+  "coverage_notes": []
+}

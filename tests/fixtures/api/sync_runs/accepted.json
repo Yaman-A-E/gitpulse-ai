@@ -1,0 +1,8 @@
+{
+  "sync_run_id": 42,
+  "repository_id": 7,
+  "status": "queued",
+  "stage": "queued",
+  "created_at": "2026-11-20T16:45:00Z",
+  "status_url": "/api/sync-runs/42"
+}

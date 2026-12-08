@@ -1,0 +1,23 @@
+{
+  "id": 42,
+  "repository_id": 7,
+  "created_at": "2026-11-20T16:45:00Z",
+  "status": "failed",
+  "stage": "completed",
+  "started_at": "2026-11-20T16:45:02Z",
+  "finished_at": "2026-11-20T16:45:03Z",
+  "data_cutoff_at": null,
+  "is_partial": false,
+  "counts": {
+    "commits_processed": 0,
+    "prs_processed": 0,
+    "issues_processed": 0
+  },
+  "error_code": "GITHUB_RATE_LIMITED",
+  "coverage_notes": [
+    "commits_failed",
+    "pull_requests_skipped",
+    "issues_skipped",
+    "relations_skipped"
+  ]
+}
