@@ -33,7 +33,10 @@ NOW = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
 
 
 def _state(**sections: SectionReport) -> _RunState:
+    """Sections not given are complete (the relations section included)."""
     state = _RunState(1, 1, NOW, NOW, NOW)
+    for stage in state.sections:
+        state.sections[stage] = SectionReport(SyncOutcome.COMPLETE)
     for name, report in sections.items():
         state.sections[SyncStage(name)] = report
     return state
@@ -71,9 +74,12 @@ def test_nothing_usable_is_failed() -> None:
         commits=SectionReport(SyncOutcome.FAILED, error_code="GITHUB_RATE_LIMITED"),
         pull_requests=SectionReport(None),
         issues=SectionReport(None),
+        relations=SectionReport(None),
     )
     assert _final_status(state) == (SyncStatus.FAILED, "GITHUB_RATE_LIMITED")
-    assert _notes(state) == ["commits_failed", "pull_requests_skipped", "issues_skipped"]
+    assert _notes(state) == [
+        "commits_failed", "pull_requests_skipped", "issues_skipped", "relations_skipped",
+    ]  # fmt: skip
 
 
 def test_cap_only_partial_has_no_error_and_says_so() -> None:
@@ -105,13 +111,15 @@ def test_errors_that_stop_the_remaining_sections() -> None:
 
 
 def test_checkpoint_has_no_free_text() -> None:
-    state = _state(commits=SectionReport(COMPLETE, processed=3))
+    state = _RunState(1, 1, NOW, NOW, NOW)
+    state.sections[SyncStage.COMMITS] = SectionReport(COMPLETE, processed=3)
     checkpoint = state.checkpoint(partial_reason=None, notes=["x"])
     assert checkpoint["sections"]["commits"] == {
         "outcome": "complete", "processed": 3, "cap_reached": False, "rejected": 0,
         "error_code": None,
     }  # fmt: skip
     assert checkpoint["sections"]["issues"]["outcome"] == "skipped"
+    assert list(checkpoint["sections"]) == ["commits", "pull_requests", "issues", "relations"]
     assert checkpoint["window_start"] == "2026-11-20T12:00:00Z"
 
 
@@ -226,3 +234,17 @@ def test_app_without_database_has_no_sync_runner(make_settings: SettingsFactory)
     app = create_app(settings=make_settings())
     with TestClient(app):
         assert app.state.sync_runner is None
+
+
+def test_incomplete_relations_make_the_run_partial_with_their_notes() -> None:
+    state = _state(
+        relations=SectionReport(
+            SyncOutcome.PARTIAL, cap_reached=True,
+            extra_notes=("relations_lists_incomplete", "relations_items_unavailable"),
+        ),
+    )  # fmt: skip
+    assert _final_status(state) == (SyncStatus.PARTIAL, None)
+    assert _partial_reason(state) == "cap_reached"
+    assert _notes(state) == [
+        "relations_cap_reached", "relations_lists_incomplete", "relations_items_unavailable",
+    ]  # fmt: skip

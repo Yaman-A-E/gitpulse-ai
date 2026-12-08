@@ -163,6 +163,25 @@ class GitHubIssue:
     closed_at: datetime | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class GitHubTimelineEvent:
+    """One event of an issue timeline, reduced to what GitPulse uses.
+
+    Only ``connected``/``disconnected`` carry a linked pull request: GitHub's own record
+    that the issue and the pull request are linked (closing keyword or a manual link in
+    the "Development" section). Every other event keeps only its name.
+    """
+
+    event: str
+    pr_number: int | None = None
+    pr_repository_id: int | None = None
+    created_at: datetime | None = None
+
+    @property
+    def links_pull_request(self) -> bool:
+        return self.pr_number is not None
+
+
 # ---------------------------------------------------------------- field helpers
 
 
@@ -442,4 +461,31 @@ def normalize_issue(payload: Any, full_name: str) -> GitHubIssue:
         html_url=verified_html_url(data.get("html_url"), full_name, "issue", str(number)),
         body=_opt_str(data, "body"),
         closed_at=closed_at,
+    )
+
+
+TIMELINE_LINK_EVENTS = frozenset({"connected", "disconnected"})
+
+
+def normalize_timeline_event(payload: Any) -> GitHubTimelineEvent:
+    """Reduce an issue timeline event; a malformed link event is rejected.
+
+    A link event counts only when its subject is a pull request with a number and the
+    GitHub id of the repository it belongs to (compared with the synced repository later).
+    """
+    data = _obj(payload, "invalid_timeline_event")
+    event = data.get("event")
+    if not isinstance(event, str) or not event:
+        raise GitHubItemRejected("missing_event")
+    if event not in TIMELINE_LINK_EVENTS:
+        return GitHubTimelineEvent(event=event)
+    subject = data.get("subject")
+    if not isinstance(subject, Mapping) or subject.get("type") != "pull_request":
+        return GitHubTimelineEvent(event=event)  # linked to something else (e.g. a branch)
+    repository = _obj(subject.get("repository"), "invalid_link_repository")
+    return GitHubTimelineEvent(
+        event=event,
+        pr_number=_req_int(subject, "number", MAX_ITEM_NUMBER),
+        pr_repository_id=_req_int(repository, "id", MAX_GITHUB_ID),
+        created_at=parse_github_datetime(data.get("created_at")),
     )

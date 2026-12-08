@@ -1,7 +1,7 @@
 """Sync orchestration and run lifecycle (WP-10; FR-021-FR-027, FR-025).
 
-One sync run reads a repository's commits, pull requests and real issues and records
-every step in ``sync_runs``::
+One sync run reads a repository's commits, pull requests and real issues, then their
+relations (WP-11), and records every step in ``sync_runs``::
 
     queued -> running -> success | partial | failed
     queued | running -> interrupted        (process stopped / restarted)
@@ -44,6 +44,7 @@ from app.integrations.github_models import GitHubRepository, RepoRef
 from app.services.commit_sync import CommitSyncService
 from app.services.issue_sync import IssueSyncService
 from app.services.pull_request_sync import PullRequestSyncService
+from app.services.relation_sync import RelationSyncService
 from app.services.repository_service import guarded_session, repository_not_found
 from app.services.sync_common import ProgressCallback, SyncOutcome, sync_window
 
@@ -58,11 +59,14 @@ STOP_AFTER = frozenset(
     {"GITHUB_RATE_LIMITED", "GITHUB_REPOSITORY_UNAVAILABLE", "GITHUB_AUTH_FAILED"}
 )
 
+RELATIONS = SyncStage.RELATIONS  # runs last; needs the stored PRs and issues
+
 SECTIONS: tuple[tuple[SyncStage, str], ...] = (
     (SyncStage.COMMITS, "commits_processed"),
     (SyncStage.PULL_REQUESTS, "prs_processed"),
     (SyncStage.ISSUES, "issues_processed"),
 )
+_DATA_STAGES = tuple(stage for stage, _ in SECTIONS)
 
 
 def sync_already_active(run_id: int | None) -> AppError:
@@ -122,6 +126,7 @@ class SectionReport:
     rejected: int = 0
     error_code: str | None = None
     repository_empty: bool = False
+    extra_notes: tuple[str, ...] = ()
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -142,7 +147,7 @@ class _RunState:
     window_to: datetime
     stage: SyncStage = SyncStage.COMMITS
     sections: dict[SyncStage, SectionReport] = field(
-        default_factory=lambda: {stage: SectionReport() for stage, _ in SECTIONS}
+        default_factory=lambda: {stage: SectionReport() for stage in (*_DATA_STAGES, RELATIONS)}
     )
     counts: dict[str, int] = field(default_factory=lambda: {k: 0 for _, k in SECTIONS})
 
@@ -303,6 +308,10 @@ class SyncService:
             state.counts[count_key] = report.processed
             if result.error_code in STOP_AFTER:
                 stop = True
+        if not stop:
+            state.stage = SyncStage.RELATIONS
+            await run_in_threadpool(self._progress, state)
+            await self._run_relations(state, repo)
         state.stage = SyncStage.FINALIZING
         await run_in_threadpool(self._progress, state)
         return await run_in_threadpool(self._finish, state, repo, None)
@@ -339,6 +348,29 @@ class SyncService:
             sync_days=limits.sync_days, clock=clock,
         )  # fmt: skip
         return await issues.sync(state.repository_id, repo, progress=on_page)
+
+    async def _run_relations(self, state: _RunState, repo: GitHubRepository) -> None:
+        relations = RelationSyncService(
+            database=self._require_database(), github=self._github,
+            sync_days=self._limits.sync_days, clock=lambda: state.started,
+        )  # fmt: skip
+
+        def progress(_checked: int) -> None:
+            self._progress(state)
+
+        result = await relations.sync(state.repository_id, repo, progress=progress)
+        report = state.sections[RELATIONS]
+        report.outcome = result.outcome
+        report.processed = result.items_checked
+        report.cap_reached = result.cap_reached
+        report.rejected = sum(result.rejected.values())
+        report.error_code = result.error_code
+        extra: list[str] = []
+        if result.incomplete_lists:
+            extra.append("relations_lists_incomplete")
+        if result.unavailable:
+            extra.append("relations_items_unavailable")
+        report.extra_notes = tuple(extra)
 
     # ------------------------------------------------------------------ database steps
     def _require_database(self) -> Database:
@@ -495,6 +527,7 @@ def _notes(state: _RunState) -> list[str]:
             notes.append(f"{name}_items_rejected")
         if report.repository_empty:
             notes.append("repository_empty")
+        notes.extend(report.extra_notes)
     return notes
 
 

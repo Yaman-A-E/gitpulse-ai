@@ -68,7 +68,8 @@ def sync_service_db(ephemeral_db: EphemeralDatabase) -> Iterator[Database]:
 
 def _wipe(database: Database) -> None:
     with database.session_scope() as session:
-        for table in ("issues", "pull_requests", "commits", "sync_runs", "repositories"):
+        for table in ("issue_pr_links", "pr_commit_links", "issues", "pull_requests", "commits",
+                      "sync_runs", "repositories"):  # fmt: skip
             session.execute(text(f"DELETE FROM {table}"))  # noqa: S608 - fixed table names
 
 
@@ -117,6 +118,10 @@ def _github(
     )  # fmt: skip
     fake.add(f"{BASE}/issues", open_issues or json_response([issue_payload(7)]), state="open")
     fake.add(f"{BASE}/issues", closed_issues or json_response([]), state="closed")
+    # relations: every pull request has one commit; issues have no GitHub link
+    for number in range(1, 300):
+        fake.add(f"{BASE}/pulls/{number}/commits", json_response([commit_payload(number)]))
+        fake.add(f"{BASE}/issues/{number}/timeline", json_response([]))
     return fake
 
 
@@ -167,7 +172,9 @@ def test_successful_run_goes_queued_running_success_and_records_coverage(
     sections = run["checkpoint_json"]["sections"]
     assert {k: v["outcome"] for k, v in sections.items()} == {
         "commits": "complete", "pull_requests": "complete", "issues": "complete",
+        "relations": "complete",
     }  # fmt: skip
+    assert sections["relations"]["processed"] == 3  # PRs 5 and 4, issue 7
     assert run["checkpoint_json"]["window_start"] == "2026-08-23T00:00:00Z"
 
     repo = _repo_row(sync_service_db, repo_id)
@@ -184,6 +191,7 @@ def test_successful_run_goes_queued_running_success_and_records_coverage(
     }
     assert (_count(sync_service_db, "commits"), _count(sync_service_db, "pull_requests")) == (2, 2)
     assert _count(sync_service_db, "issues") == 1
+    assert _count(sync_service_db, "pr_commit_links") == 2
 
 
 def test_progress_is_visible_while_the_run_is_running(sync_service_db: Database) -> None:
@@ -264,7 +272,10 @@ def test_rate_limit_stops_the_remaining_sections_and_a_run_without_data_fails(
         "GITHUB_RATE_LIMITED", False, None,
     )  # fmt: skip
     outcomes = {k: v["outcome"] for k, v in run["checkpoint_json"]["sections"].items()}
-    assert outcomes == {"commits": "failed", "pull_requests": "skipped", "issues": "skipped"}
+    assert outcomes == {
+        "commits": "failed", "pull_requests": "skipped", "issues": "skipped",
+        "relations": "skipped",
+    }  # fmt: skip
     assert not [r for r in fake.requests if "/pulls" in r.url.path or "/issues" in r.url.path]
     repo = _repo_row(sync_service_db, repo_id)
     assert repo["sync_completeness"] == coverage_before  # failed run keeps old coverage
