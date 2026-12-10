@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API bulunur. Analiz uç noktaları ve web arayüzü henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API ve deterministik özet metrikleri (`overview`) bulunur. Diğer analiz uç noktaları ve web arayüzü henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -180,6 +180,16 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - `GITPULSE_MAX_ISSUES` (500) iki okuma için ortaktır; önce açık issue'lar alınır. Sınıra ulaşılırsa sonuç `partial` olur.
 - Kayıt `(repository_id, number)` üzerinde tekildir. Başlık, açıklama (boş olabilir), durum ve tarihler son GitHub verisiyle güncellenir; yeniden açılan issue'nun `closed_at` alanı boşalır. Daha eski tarihli bir yanıt yeni kaydın üstüne yazılmaz. Hiçbir issue silinmez ve GitHub'daki issue'lar değiştirilmez.
 - Sayfalar geldiği anda yazılır; sonuç `complete` / `partial` / `failed` olarak döner.
+
+**Özet metrikler (`GET /api/repositories/{id}/overview`):**
+
+- Sorgu: `date_from` ve `date_to` (`YYYY-MM-DD`, UTC takvim günü, iki uç dahil) ile `interval=day|week` (varsayılan `week`). İkisi de verilmezse bugün dahil son 90 UTC günü kullanılır. Yalnız biri verilirse `422 DATE_RANGE_INCOMPLETE`, başlangıç bitişten sonraysa `422 INVALID_DATE_RANGE`, dönem 366 günü (`GITPULSE_MAX_DATE_RANGE_DAYS`) aşarsa `422 DATE_RANGE_TOO_LARGE`. Sorgular `[date_from 00:00Z, date_to + 1 gün 00:00Z)` aralığını kullanır.
+- `commit_count`: varsayılan daldaki commit'ler (`committed_at`). `merged_pr_count`: dönem içinde merge edilen PR'lar (`merged_at`); merge edilmeden kapatılanlar sayılmaz. `closed_issue_count`: dönem içinde kapanan gerçek issue'lar (`closed_at`).
+- `open_pr_count_current` / `open_issue_count_current`: son senkronizasyondaki açık kayıtlardır; seçilen dönemin geçmiş durumu değildir.
+- `mean_pr_merge_hours`: dönemde merge edilen PR'larda `merged_at − created_at` ortalaması (saat, 2 ondalık) ve örnek sayısı. Merge yoksa `null` ve `0`; ortalama uydurulmaz.
+- `activity`: Chart.js için commit serisi; günlük ya da ISO haftası (pazartesi) kovaları, boş kovalar `0`, artan sıralı. Haftalık kova dönemden önce başlayabilir ama yalnız dönemdeki günleri sayar. Örnek yanıtlar: `tests/fixtures/api/overview/`.
+- Her yanıt `coverage` (veri kapsamı) taşır. Dönem senkronize edilen pencereden önce başlıyorsa ya da son senkronizasyon kısmiyse `data_partial: true` ve not (`requested_period_outside_sync_window`) döner. Hiç kullanılabilir senkronizasyon yoksa sıfırlar yerine `409 NO_SYNC_DATA` döner.
+- Bütün sayılar SQL sayımları ve sabit hesaplardan gelir; dil modeli kullanılmaz.
 
 **Senkronizasyon API'si (`app/api/sync_runs.py`):**
 
