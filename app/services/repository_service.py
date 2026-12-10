@@ -195,30 +195,36 @@ class RepositoryService:
     def _coverage(
         self, row: RepositoryRow, latest: SyncRunRow | None, usable: SyncRunRow | None
     ) -> DataCoverage:
-        """``DataCoverage`` from stored sync metadata only (DATABASE_SCHEMA §5)."""
-        stored = _completeness(row)
-        caps = self._caps
-        raw_caps = stored.get("caps")
-        if isinstance(raw_caps, Mapping):
-            values = {k: raw_caps.get(k) for k in ("commits", "pull_requests", "issues")}
-            if all(_positive_int(v) for v in values.values()):
-                caps = Caps(**values)
-        sections = stored.get("missing_sections")
-        notes = stored.get("notes")
-        return DataCoverage(
-            data_partial=data_partial_of(row, latest),
-            data_cutoff_at=usable.data_cutoff_at if usable is not None else None,
-            last_successful_sync_at=row.last_successful_sync_at,
-            sync_status=sync_status_of(latest),
-            window_from=_parse_timestamp(stored.get("window_from")),
-            window_to=_parse_timestamp(stored.get("window_to")),
-            default_branch_only=True,
-            missing_sections=_known_sections(sections),
-            caps=caps,
-            notes=[n for n in notes if isinstance(n, str)][:MAX_COVERAGE_NOTES]
-            if isinstance(notes, list)
-            else [],
-        )
+        return build_coverage(row, latest, usable, self._caps)
+
+
+def build_coverage(
+    row: RepositoryRow, latest: SyncRunRow | None, usable: SyncRunRow | None, default_caps: Caps
+) -> DataCoverage:
+    """``DataCoverage`` from stored sync metadata only (DATABASE_SCHEMA §5)."""
+    stored = _completeness(row)
+    caps = default_caps
+    raw_caps = stored.get("caps")
+    if isinstance(raw_caps, Mapping):
+        values = {k: raw_caps.get(k) for k in ("commits", "pull_requests", "issues")}
+        if all(_positive_int(v) for v in values.values()):
+            caps = Caps(**values)
+    sections = stored.get("missing_sections")
+    notes = stored.get("notes")
+    return DataCoverage(
+        data_partial=data_partial_of(row, latest),
+        data_cutoff_at=usable.data_cutoff_at if usable is not None else None,
+        last_successful_sync_at=row.last_successful_sync_at,
+        sync_status=sync_status_of(latest),
+        window_from=_parse_timestamp(stored.get("window_from")),
+        window_to=_parse_timestamp(stored.get("window_to")),
+        default_branch_only=True,
+        missing_sections=_known_sections(sections),
+        caps=caps,
+        notes=[n for n in notes if isinstance(n, str)][:MAX_COVERAGE_NOTES]
+        if isinstance(notes, list)
+        else [],
+    )
 
 
 def _positive_int(value: Any) -> bool:
