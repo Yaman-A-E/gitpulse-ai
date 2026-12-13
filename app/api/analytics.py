@@ -1,4 +1,4 @@
-"""Analytics endpoints (API_CONTRACT.md §5): ``GET /api/repositories/{id}/overview``.
+"""Analytics endpoints (API_CONTRACT.md §5): ``overview`` and ``health-signals``.
 
 Routes only parse and validate the query and call the analytics service: no SQL and no
 language model here. Dates must be exactly ``YYYY-MM-DD`` (UTC calendar days, both ends
@@ -14,9 +14,11 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.schemas.analytics import OverviewResponse
+from app.domain.health import Thresholds
+from app.schemas.analytics import HealthSignalsResponse, OverviewResponse
 from app.schemas.common import Caps, ErrorResponse
 from app.services.analytics_service import AnalyticsService
+from app.services.health_service import HealthService
 
 router = APIRouter(prefix="/api/repositories", tags=["analytics"])
 
@@ -28,21 +30,30 @@ def _errors(*codes: int) -> dict[int | str, dict[str, Any]]:
     return {code: {"model": ErrorResponse} for code in codes}
 
 
-def get_analytics_service(request: Request) -> AnalyticsService:
+def _service_options(request: Request) -> dict[str, Any]:
     state = request.app.state
     settings: Settings = state.settings
-    return AnalyticsService(
-        database=state.database,
-        caps=Caps(
+    return {
+        "database": state.database,
+        "caps": Caps(
             commits=settings.GITPULSE_MAX_COMMITS,
             pull_requests=settings.GITPULSE_MAX_PRS,
             issues=settings.GITPULSE_MAX_ISSUES,
         ),
-        max_range_days=settings.GITPULSE_MAX_DATE_RANGE_DAYS,
-    )
+        "max_range_days": settings.GITPULSE_MAX_DATE_RANGE_DAYS,
+    }
+
+
+def get_analytics_service(request: Request) -> AnalyticsService:
+    return AnalyticsService(**_service_options(request))
+
+
+def get_health_service(request: Request) -> HealthService:
+    return HealthService(**_service_options(request))
 
 
 Service = Annotated[AnalyticsService, Depends(get_analytics_service)]
+Health = Annotated[HealthService, Depends(get_health_service)]
 Day = Annotated[str | None, Query(pattern=DAY_PATTERN, max_length=10)]
 
 
@@ -80,4 +91,26 @@ def get_overview(
         date_from=parse_day(date_from, "date_from"),
         date_to=parse_day(date_to, "date_to"),
         interval=interval,
+    )
+
+
+@router.get(
+    "/{id}/health-signals",
+    response_model=HealthSignalsResponse,
+    responses=_errors(404, 409, 422, 503),
+)
+def get_health_signals(
+    id: Annotated[int, Path(ge=1, le=MAX_BIGINT)],
+    service: Health,
+    date_from: Day = None,
+    date_to: Day = None,
+    pr_wait_days: Annotated[int, Query(ge=1, le=365)] = 7,
+    issue_idle_days: Annotated[int, Query(ge=1, le=365)] = 14,
+    drop_ratio: Annotated[float, Query(ge=0, le=1, allow_inf_nan=False)] = 0.30,
+) -> HealthSignalsResponse:
+    return service.signals(
+        id,
+        date_from=parse_day(date_from, "date_from"),
+        date_to=parse_day(date_to, "date_to"),
+        thresholds=Thresholds(pr_wait_days, issue_idle_days, drop_ratio),
     )

@@ -1,0 +1,29 @@
+{
+  "repository_id": 7,
+  "period": {
+    "date_from": "2026-10-22",
+    "date_to": "2026-11-20",
+    "timezone": "UTC"
+  },
+  "evaluated_at": "2026-11-20T16:30:00Z",
+  "signals": [],
+  "coverage": {
+    "data_partial": false,
+    "data_cutoff_at": "2026-11-20T16:30:00Z",
+    "last_successful_sync_at": "2026-11-20T16:30:00Z",
+    "sync_status": "success",
+    "window_from": "2026-08-22T00:00:00Z",
+    "window_to": "2026-11-20T16:30:00Z",
+    "default_branch_only": true,
+    "missing_sections": [],
+    "caps": {
+      "commits": 1000,
+      "pull_requests": 500,
+      "issues": 500
+    },
+    "notes": [
+      "insufficient_data_for_signal",
+      "commit_activity_drop_not_evaluated"
+    ]
+  }
+}

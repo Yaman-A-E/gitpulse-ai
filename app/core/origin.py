@@ -22,9 +22,8 @@ from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse
 
-from app.core.errors import error_body
+from app.core.errors import Utf8JSONResponse, error_body
 
 logger = logging.getLogger("gitpulse.security")
 
@@ -90,7 +89,7 @@ def register_origin_guard(app: FastAPI) -> None:
                 "origin_refused",
                 extra={"reason": reason, "method": request.method, "path": request.url.path},
             )
-            return JSONResponse(
+            return Utf8JSONResponse(
                 status_code=403,
                 content=error_body(
                     "ORIGIN_NOT_ALLOWED",

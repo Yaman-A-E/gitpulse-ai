@@ -1,0 +1,75 @@
+{
+  "repository_id": 7,
+  "period": {
+    "date_from": "2026-10-22",
+    "date_to": "2026-11-20",
+    "timezone": "UTC"
+  },
+  "evaluated_at": "2026-11-20T16:30:00Z",
+  "signals": [
+    {
+      "signal_id": "old_open_pr:12",
+      "rule": "open_pr_older_than_threshold",
+      "severity": "info",
+      "entity_evidence_id": "pr:12",
+      "threshold": {
+        "unit": "days",
+        "value": 7
+      },
+      "observed": {
+        "unit": "days",
+        "value": 9
+      },
+      "message": "PR #12 9 gündür açık (eşik 7 gün); inceleme gerekebilir.",
+      "html_url": "https://github.com/example/project/pull/12"
+    },
+    {
+      "signal_id": "idle_open_issue:7",
+      "rule": "open_issue_idle_over_threshold",
+      "severity": "warning",
+      "entity_evidence_id": "issue:7",
+      "threshold": {
+        "unit": "days",
+        "value": 14
+      },
+      "observed": {
+        "unit": "days",
+        "value": 31
+      },
+      "message": "Issue #7 31 gündür güncellenmedi (eşik 14 gün); durumuna bakılabilir.",
+      "html_url": "https://github.com/example/project/issues/7"
+    },
+    {
+      "signal_id": "commit_activity_drop:2026-10-22:2026-11-20",
+      "rule": "commit_activity_drop",
+      "severity": "warning",
+      "entity_evidence_id": null,
+      "threshold": {
+        "unit": "ratio",
+        "value": 0.3
+      },
+      "observed": {
+        "unit": "ratio",
+        "value": 0.45
+      },
+      "message": "Commit sayısı önceki eşit dönemde (2026-09-22 / 2026-10-21) 40, bu dönemde 22: %45 azalma (eşik %30). Commit sayısı tek başına kalite ölçüsü değildir.",
+      "html_url": null
+    }
+  ],
+  "coverage": {
+    "data_partial": false,
+    "data_cutoff_at": "2026-11-20T16:30:00Z",
+    "last_successful_sync_at": "2026-11-20T16:30:00Z",
+    "sync_status": "success",
+    "window_from": "2026-08-22T00:00:00Z",
+    "window_to": "2026-11-20T16:30:00Z",
+    "default_branch_only": true,
+    "missing_sections": [],
+    "caps": {
+      "commits": 1000,
+      "pull_requests": 500,
+      "issues": 500
+    },
+    "notes": []
+  }
+}

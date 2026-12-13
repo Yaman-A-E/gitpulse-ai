@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API ve deterministik özet metrikleri (`overview`) bulunur. Diğer analiz uç noktaları ve web arayüzü henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API ve deterministik analiz uç noktaları (`overview`, `health-signals`) bulunur. Timeline, dönem karşılaştırması ve web arayüzü henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -190,6 +190,18 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - `activity`: Chart.js için commit serisi; günlük ya da ISO haftası (pazartesi) kovaları, boş kovalar `0`, artan sıralı. Haftalık kova dönemden önce başlayabilir ama yalnız dönemdeki günleri sayar. Örnek yanıtlar: `tests/fixtures/api/overview/`.
 - Her yanıt `coverage` (veri kapsamı) taşır. Dönem senkronize edilen pencereden önce başlıyorsa ya da son senkronizasyon kısmiyse `data_partial: true` ve not (`requested_period_outside_sync_window`) döner. Hiç kullanılabilir senkronizasyon yoksa sıfırlar yerine `409 NO_SYNC_DATA` döner.
 - Bütün sayılar SQL sayımları ve sabit hesaplardan gelir; dil modeli kullanılmaz.
+
+**Geliştirme sağlığı sinyalleri (`GET /api/repositories/{id}/health-signals`):**
+
+- Sorgu: overview ile aynı `date_from` / `date_to` kuralları ve eşikler: `pr_wait_days` (1–365, varsayılan 7), `issue_idle_days` (1–365, varsayılan 14), `drop_ratio` (0–1, varsayılan 0.30). Geçersiz değer `422`.
+- Kurallar; her sinyalde kural adı, eşik, gözlenen değer, kaynak kimliği ve GitHub bağlantısı bulunur:
+  - `open_pr_older_than_threshold`: eşikten uzun süredir açık PR (taslaklar belirtilir).
+  - `open_issue_idle_over_threshold`: eşikten uzun süredir güncellenmeyen açık issue.
+  - `commit_activity_drop`: dönemin commit sayısı, hemen önceki eşit uzunluktaki döneme göre en az `drop_ratio` oranında düşmüşse.
+  - `open_prs_without_merge_in_period`: dönemde hiç PR merge edilmemişken açık PR varsa (bilgi amaçlı).
+- Süreler `evaluated_at` anına göre ölçülür. Bu an son kullanılabilir senkronizasyonun veri kesim zamanıdır, yani aynı veri her zaman aynı sinyalleri verir. Veri 24 saatten eskiyse `sync_data_stale` notu eklenir.
+- `severity` yalnız sıralama etiketidir: eşiğin iki katını aşan süreler ve aktivite düşüşü `warning`, diğerleri `info`. Sinyaller risk, hata ya da kişi performansı hakkında hüküm değildir. Dil modeli kullanılmaz.
+- Bir kural güvenilir hesaplanamıyorsa sinyal üretilmez; `coverage.notes` içine `insufficient_data_for_signal` ve `<kural>_not_evaluated` eklenir. Bu durumlar şunlardır: önceki dönem senkronize edilen pencerenin dışında, önceki dönemde hiç commit yok (oran hesaplanamaz) ya da ilgili bölüm eksik senkronize edilmiş. Sinyal olmaması "sorun yok" anlamına gelmez. Örnek yanıtlar: `tests/fixtures/api/health_signals/`.
 
 **Senkronizasyon API'si (`app/api/sync_runs.py`):**
 

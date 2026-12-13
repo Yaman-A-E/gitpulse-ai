@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.common import DataCoverage
+from app.schemas.common import DataCoverage, UtcDateTime
 
 
 class PeriodView(BaseModel):
@@ -46,4 +46,36 @@ class OverviewResponse(BaseModel):
     period: PeriodView
     metrics: OverviewMetrics
     activity: list[ActivityBucket]
+    coverage: DataCoverage
+
+
+class MeasureView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    unit: Literal["days", "ratio", "count"]
+    value: int | float
+
+
+class SignalView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    signal_id: str
+    rule: str
+    severity: Literal["info", "warning"]
+    entity_evidence_id: str | None
+    threshold: MeasureView
+    observed: MeasureView
+    message: str
+    html_url: str | None
+
+
+class HealthSignalsResponse(BaseModel):
+    """API_CONTRACT §5.3. ``evaluated_at`` is the data cut-off the signals refer to."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repository_id: int
+    period: PeriodView
+    evaluated_at: UtcDateTime
+    signals: list[SignalView]
     coverage: DataCoverage

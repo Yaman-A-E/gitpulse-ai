@@ -170,6 +170,7 @@ def test_without_a_database_nothing_can_be_synced(make_settings: SettingsFactory
 def test_run_state_is_returned(api: TestClient) -> None:
     response = api.get("/api/sync-runs/42")
     assert response.status_code == 200
+    assert response.headers["content-type"] == "application/json; charset=utf-8"
     assert response.json() == _fixture("running.json")
 
 
@@ -242,3 +243,21 @@ def test_examples_cover_every_status_and_the_poll_interval_is_short() -> None:
     }
     assert statuses == {"queued", "running", *TERMINAL_SYNC_STATUSES}
     assert 1 <= RECOMMENDED_POLL_INTERVAL_SECONDS <= 5
+
+
+@pytest.mark.parametrize(
+    ("method", "url", "headers", "status"),
+    [
+        ("get", "/api/sync-runs/0", {}, 422),
+        ("post", "/api/repositories/7/sync", {"Origin": "https://evil.example"}, 403),
+        ("get", "/api/no-such-endpoint", {}, 404),
+    ],
+)
+def test_every_json_answer_declares_utf8(
+    api: TestClient, method: str, url: str, headers: dict[str, str], status: int
+) -> None:
+    """API_CONTRACT §1: ``application/json; charset=utf-8`` (Turkish text must not be read
+    as Latin-1 by clients that only trust the header)."""
+    response = getattr(api, method)(url, headers=headers)
+    assert response.status_code == status
+    assert response.headers["content-type"] == "application/json; charset=utf-8"
