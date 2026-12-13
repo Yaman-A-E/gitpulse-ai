@@ -49,6 +49,12 @@ class Period:
     def contains(self, instant: datetime) -> bool:
         return self.start_utc <= instant < self.end_utc
 
+    def previous(self) -> Period:
+        """The period of the same length that ends the day before this one starts."""
+        return Period(
+            self.date_from - timedelta(days=self.days), self.date_from - timedelta(days=1)
+        )
+
 
 def utc_today(now: datetime) -> date:
     if now.tzinfo is None or now.utcoffset() is None:

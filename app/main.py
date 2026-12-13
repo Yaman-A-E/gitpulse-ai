@@ -22,7 +22,7 @@ from app.api.health import router as health_router
 from app.api.repositories import router as repositories_router
 from app.api.sync_runs import router as sync_runs_router
 from app.core.config import Settings, load_settings
-from app.core.errors import register_error_handlers
+from app.core.errors import Utf8JSONResponse, register_error_handlers
 from app.core.logging import configure_logging
 from app.core.origin import register_origin_guard
 from app.db.session import Database
@@ -121,6 +121,7 @@ def create_app(
         docs_url=None,
         redoc_url=None,
         lifespan=lifespan,
+        default_response_class=Utf8JSONResponse,
     )
     app.state.settings = resolved
     app.state.database = database

@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import CommitRow, IssueRow, PullRequestRow
 from app.domain.enums import ItemState
+from app.domain.health import OpenIssue, OpenPullRequest
 
 
 def commit_count(session: Session, repository_id: int, start: datetime, end: datetime) -> int:
@@ -83,3 +84,33 @@ def open_counts_current(session: Session, repository_id: int) -> tuple[int, int]
         IssueRow.repository_id == repository_id, IssueRow.state == ItemState.OPEN.value
     )
     return int(session.execute(prs).scalar_one()), int(session.execute(issues).scalar_one())
+
+
+def open_pull_requests(session: Session, repository_id: int) -> list[OpenPullRequest]:
+    """Pull requests open at the last sync, oldest first."""
+    query = (
+        select(
+            PullRequestRow.number,
+            PullRequestRow.created_at,
+            PullRequestRow.html_url,
+            PullRequestRow.draft,
+        )
+        .where(
+            PullRequestRow.repository_id == repository_id,
+            PullRequestRow.state == ItemState.OPEN.value,
+        )
+        .order_by(PullRequestRow.created_at, PullRequestRow.number)
+    )
+    return [
+        OpenPullRequest(n, created, url, draft) for n, created, url, draft in session.execute(query)
+    ]
+
+
+def open_issues(session: Session, repository_id: int) -> list[OpenIssue]:
+    """Real issues open at the last sync, least recently updated first."""
+    query = (
+        select(IssueRow.number, IssueRow.updated_at, IssueRow.html_url)
+        .where(IssueRow.repository_id == repository_id, IssueRow.state == ItemState.OPEN.value)
+        .order_by(IssueRow.updated_at, IssueRow.number)
+    )
+    return [OpenIssue(n, updated, url) for n, updated, url in session.execute(query)]
