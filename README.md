@@ -218,6 +218,15 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Önceki dönem senkronize edilen pencereden önce başlıyorsa `data_partial: true` ve `previous_period_outside_sync_window` notu döner. Pencere 90 gün olduğundan varsayılan 90 günlük dönemde bu not her zaman görünür; güvenilir karşılaştırma için 45 gün veya daha kısa dönem seçilmelidir.
 - Örnek yanıtlar: `tests/fixtures/api/timeline/` ve `tests/fixtures/api/compare/`.
 
+**Dil modeli bağlantısı (`app/integrations/llm_client.py`; HTTP ucu yoktur, sohbet ve raporlar bunu kullanacak):**
+
+- Varsayılan sağlayıcı GroqCloud, model `openai/gpt-oss-20b` (`LLM_PROVIDER=groq`, `GROQ_API_KEY`). OpenAI yalnız `LLM_PROVIDER=openai` açıkça seçilirse kullanılır ve yalnız `OPENAI_API_KEY` gönderilir. Adres, seçilen sağlayıcının sabit adresidir; ortamdaki proxy ayarları ve yönlendirmeler kullanılmaz; başka sağlayıcıya ya da modele kendiliğinden geçilmez.
+- Anahtar yoksa AI yapılandırılmamış sayılır (`LLM_NOT_CONFIGURED`); bütün AI dışı ekranlar ve uç noktalar çalışmaya devam eder.
+- Model yanıtı sabit bir JSON şemasıyla istenir (`answer`, `evidence_ids`, `uncertainty_notes`, `insufficient_evidence`) ve ayrıca sunucuda doğrulanır. Kesilmiş, reddedilmiş, JSON olmayan ya da şemaya uymayan yanıt hiçbir zaman başarı sayılmaz (`LLM_BAD_OUTPUT`).
+- Hatalar tiplidir: `LLM_UNAVAILABLE` (anahtar/model reddedildi, servis kapalı), `LLM_UPSTREAM_ERROR`, `RATE_LIMITED` (`Retry-After` ile), `UPSTREAM_TIMEOUT`.
+- Sınırlar: varsayılan olarak aynı anda tek çağrı (`GITPULSE_LLM_CONCURRENCY`); `GITPULSE_LLM_MAX_INPUT_TOKENS` üstündeki istek gönderilmez; dakikalık yumuşak token bütçesi (`GITPULSE_LLM_SOFT_TPM_BUDGET`) aşılırsa beklemeden `RATE_LIMITED` döner; en çok `GITPULSE_AI_MAX_RETRY` (1) yeniden deneme ve yalnız geçici hatalarda.
+- Sistem talimatları kodda ve sürümlüdür (`chat-v1`, `report-v1`). Kullanıcı sorusu ve GitHub metinleri talimat değil, ayrı bir JSON veri mesajı olarak gönderilir. Anahtarlar, istem ve yanıt metinleri log'a yazılmaz.
+
 **Kanıt seçimi (`app/services/evidence_service.py`, iç servis; HTTP ucu yoktur):**
 
 - Dil modeline bütün veritabanı değil, yalnız soruyla ilgili ve doğrulanmış kayıtlar verilir. Seçim önce repo, kayıt türü ve dönemle sınırlanır (overview ile aynı tarih kuralları; kullanılabilir senkronizasyon yoksa `409 NO_SYNC_DATA`).
