@@ -218,6 +218,14 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Önceki dönem senkronize edilen pencereden önce başlıyorsa `data_partial: true` ve `previous_period_outside_sync_window` notu döner. Pencere 90 gün olduğundan varsayılan 90 günlük dönemde bu not her zaman görünür; güvenilir karşılaştırma için 45 gün veya daha kısa dönem seçilmelidir.
 - Örnek yanıtlar: `tests/fixtures/api/timeline/` ve `tests/fixtures/api/compare/`.
 
+**Kaynağa dayalı soru-cevap (`app/services/chat_service.py`; HTTP ucu ve geçmiş kaydı sonraki adımda):**
+
+- Akış: AI yapılandırması yoksa hemen `503 LLM_NOT_CONFIGURED`. Varsa önce kanıt paketi hazırlanır; ilgili kayıt yoksa model hiç çağrılmaz ve "kayıt bulunamadı" diyen sabit, temkinli bir cevap döner (`insufficient_evidence: true`, kaynak yok).
+- Modele giden kanıt `GITPULSE_LLM_MAX_INPUT_TOKENS` sınırına sığdırılır: alıntılar ve diff'ler kısaltılır, gerekirse en düşük sıradaki kayıtlar çıkarılır. Cevabın atıf yapabileceği kayıtlar yalnız modele gerçekten gönderilenlerdir.
+- Cevap yayınlanmadan önce denetlenir: izin listesinde olmayan kanıt kimlikleri kaynak yapılmaz; metindeki serbest bağlantılar silinir; verilen kayıtlarda geçmeyen sayı, commit hash'i ya da gönderilmemiş bir PR/issue numarası (`#999` gibi) içeren cümleler yayınlanmaz; geçerli kaynağı olmayan kesin cevap reddedilir (`LLM_BAD_OUTPUT`).
+- Kaynak listesi (`sources`) yalnız sunucudaki doğrulanmış kayıtlardan oluşturulur (başlık, tarih, GitHub bağlantısı). Kısmi veri, dönem dışı tarih, kısaltılan kanıt veya alınamayan diff gibi durumlar belirsizlik notu olarak eklenir.
+- Model ve sağlayıcı hataları tipli kalır; uydurma bir asistan cevabı üretilmez.
+
 **Dil modeli bağlantısı (`app/integrations/llm_client.py`; HTTP ucu yoktur, sohbet ve raporlar bunu kullanacak):**
 
 - Varsayılan sağlayıcı GroqCloud, model `openai/gpt-oss-20b` (`LLM_PROVIDER=groq`, `GROQ_API_KEY`). OpenAI yalnız `LLM_PROVIDER=openai` açıkça seçilirse kullanılır ve yalnız `OPENAI_API_KEY` gönderilir. Adres, seçilen sağlayıcının sabit adresidir; ortamdaki proxy ayarları ve yönlendirmeler kullanılmaz; başka sağlayıcıya ya da modele kendiliğinden geçilmez.
