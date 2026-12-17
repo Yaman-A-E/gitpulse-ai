@@ -64,11 +64,18 @@ def one_line(text: str, limit: int = MAX_TITLE_CHARS) -> str:
     return _cut(_SPACES.sub(" ", text).strip(), limit)
 
 
-def excerpt(text: str | None) -> str | None:
+def excerpt(text: str | None, limit: int = MAX_SUMMARY_CHARS) -> str | None:
     """Short plain-text summary of a body without HTML comments; ``None`` when empty."""
     if not text:
         return None
-    return one_line(_HTML_COMMENT.sub(" ", text), MAX_SUMMARY_CHARS) or None
+    return one_line(_HTML_COMMENT.sub(" ", text), limit) or None
+
+
+def plain_text(text: str | None) -> str:
+    """The whole body as one line of plain text (HTML comments removed), uncut."""
+    if not text:
+        return ""
+    return _SPACES.sub(" ", _HTML_COMMENT.sub(" ", text)).strip()
 
 
 def split_commit_message(message: str) -> tuple[str, str | None]:

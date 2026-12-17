@@ -218,6 +218,17 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Önceki dönem senkronize edilen pencereden önce başlıyorsa `data_partial: true` ve `previous_period_outside_sync_window` notu döner. Pencere 90 gün olduğundan varsayılan 90 günlük dönemde bu not her zaman görünür; güvenilir karşılaştırma için 45 gün veya daha kısa dönem seçilmelidir.
 - Örnek yanıtlar: `tests/fixtures/api/timeline/` ve `tests/fixtures/api/compare/`.
 
+**Kanıt seçimi (`app/services/evidence_service.py`, iç servis; HTTP ucu yoktur):**
+
+- Dil modeline bütün veritabanı değil, yalnız soruyla ilgili ve doğrulanmış kayıtlar verilir. Seçim önce repo, kayıt türü ve dönemle sınırlanır (overview ile aynı tarih kuralları; kullanılabilir senkronizasyon yoksa `409 NO_SYNC_DATA`).
+- Sorudan sabit kurallarla anahtar sözcükler (en çok 8; etkisiz sözcükler atılır, uzun sözcüklerin ekleri kırpılır) ve açık kimlikler (`#12`, `PR 12`, `issue 7`, en az 7 karakterlik commit hash'i) çıkarılır. Arama yalnız parametreli PostgreSQL `ILIKE` ile yapılır; `%` ve `_` düz karakterdir. Vektör veritabanı yoktur, model SQL üretmez.
+- Sıralama `retrieval-v1`: kimlik eşleşmesi > başlıkta geçen sözcükler > metinde geçen sözcükler > tarih yakınlığı; eşitlikte tarih ve kimlik. `relevance` bu sıralamanın 0–1 puanıdır, doğruluk olasılığı değildir.
+- Bütçe: en çok `GITPULSE_MAX_EVIDENCE` (25) kayıt ve `GITPULSE_MAX_EVIDENCE_CHARS` (30.000) karakter; kayıt başına en çok 800 karakterlik alıntı, kesilen alıntı `truncated` işaretlenir.
+- Her kayıt kanonik kimlik (`commit:<sha>`, `pr:<n>`, `issue:<n>`) ve repoya göre yeniden doğrulanmış GitHub bağlantısı taşır; doğrulanamayan kayıt pakete girmez. Paketin kimlik listesi, sonraki cevabın atıf yapabileceği tek kaynak listesidir.
+- Eşleşme yoksa paket boştur (`insufficient_evidence`); soruda hiç anahtar sözcük yoksa dönemin en yeni kayıtları seçilir ve bu not edilir.
+- İstenirse en çok `GITPULSE_MAX_DIFF_COMMITS` (3) commit'in değişiklikleri GitHub'dan okunur; binary, çok büyük veya bütçeyi aşan dosyalar atlanır ve işaretlenir.
+- Commit, PR ve issue metinleri güvenilmeyen veridir: içlerindeki talimatlar seçimi, repoyu veya bütçeyi değiştirmez; yalnız düz metin olarak taşınır.
+
 **Senkronizasyon API'si (`app/api/sync_runs.py`):**
 
 - `POST /api/repositories/{id}/sync` gövdesiz ya da `{}` ile çağrılır; pencere ve sınırlar yalnız sunucu ayarlarından gelir (başka alan `422`). İş kuyruğa alınır ve hemen `202` döner: `sync_run_id`, `status`, `stage`, `created_at`, `status_url` ve `Location: /api/sync-runs/{id}` başlığı. Senkronizasyon HTTP isteğinden bağımsız olarak arka planda sürer.
