@@ -28,6 +28,7 @@ from app.core.origin import register_origin_guard
 from app.db.session import Database
 from app.db.target import application_target
 from app.integrations.github_client import GitHubClient
+from app.integrations.llm_client import LLMClient, llm_client_from_settings
 from app.services.sync_service import SyncLimits, SyncRunner, SyncService
 from app.services.system_status import (
     DatabaseHealthProbe,
@@ -66,6 +67,7 @@ def create_app(
     database_probe: DatabaseProbe | None = None,
     database: Database | None = None,
     github_client: GitHubClient | None = None,
+    llm_client: LLMClient | None = None,
 ) -> FastAPI:
     """Build the FastAPI app. ``settings``, ``database`` and probes are injectable for tests.
 
@@ -95,6 +97,9 @@ def create_app(
     async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
         client = github_client or GitHubClient.from_settings(resolved)
         app_.state.github_client = client
+        # None when AI is not configured: every non-AI endpoint keeps working.
+        llm = llm_client if llm_client is not None else llm_client_from_settings(resolved)
+        app_.state.llm_client = llm
         runner: SyncRunner | None = None
         try:
             if database is not None:
@@ -112,6 +117,9 @@ def create_app(
             app_.state.sync_runner = None
             await client.aclose()
             app_.state.github_client = None
+            if llm is not None:
+                await llm.aclose()
+            app_.state.llm_client = None
             if database is not None:
                 database.dispose()
 
@@ -127,6 +135,7 @@ def create_app(
     app.state.database = database
     app.state.github_client = None
     app.state.sync_runner = None
+    app.state.llm_client = None
     app.state.system_status = SystemStatusService(probe)
 
     register_error_handlers(app)
