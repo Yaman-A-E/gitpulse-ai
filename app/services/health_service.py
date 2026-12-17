@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, timedelta
 
-from app.db.repositories import analytics_store, repository_store
+from app.db.repositories import analytics_store
 from app.domain.health import (
     RULE_COMMIT_DROP,
     RULE_NO_MERGE,
@@ -32,8 +32,8 @@ from app.domain.health import (
 from app.domain.periods import Period
 from app.schemas.analytics import HealthSignalsResponse, MeasureView, PeriodView, SignalView
 from app.schemas.common import DataCoverage
-from app.services.analytics_service import AnalyticsService, coverage_for_period, no_sync_data
-from app.services.repository_service import build_coverage, guarded_session, repository_not_found
+from app.services.analytics_service import AnalyticsService, coverage_for_period
+from app.services.repository_service import guarded_session
 
 INSUFFICIENT_DATA = "insufficient_data_for_signal"
 STALE_DATA = "sync_data_stale"
@@ -77,14 +77,7 @@ class HealthService(AnalyticsService):
         period = self.period(date_from, date_to)
         before = period.previous()
         with guarded_session(self._database) as session:
-            row = repository_store.get_repository(session, repository_id)
-            if row is None:
-                raise repository_not_found()
-            usable = repository_store.latest_usable_sync_run(session, repository_id)
-            if usable is None:
-                raise no_sync_data()
-            latest = repository_store.latest_sync_runs(session, [repository_id]).get(repository_id)
-            coverage = build_coverage(row, latest, usable, self._caps)
+            coverage, usable = self._usable_data(session, repository_id)
             evaluated_at = usable.data_cutoff_at or usable.finished_at or usable.created_at
 
             open_prs = analytics_store.open_pull_requests(session, repository_id)

@@ -1,0 +1,52 @@
+{
+  "repository_id": 7,
+  "current_period": {
+    "date_from": "2026-11-01",
+    "date_to": "2026-11-14",
+    "timezone": "UTC"
+  },
+  "previous_period": {
+    "date_from": "2026-10-18",
+    "date_to": "2026-10-31",
+    "timezone": "UTC"
+  },
+  "metrics": [
+    {
+      "key": "commit_count",
+      "current": 32,
+      "previous": 40,
+      "absolute_change": -8,
+      "percentage_change": -20.0
+    },
+    {
+      "key": "merged_pr_count",
+      "current": 0,
+      "previous": 0,
+      "absolute_change": 0,
+      "percentage_change": null
+    },
+    {
+      "key": "closed_issue_count",
+      "current": 3,
+      "previous": 0,
+      "absolute_change": 3,
+      "percentage_change": null
+    }
+  ],
+  "coverage": {
+    "data_partial": false,
+    "data_cutoff_at": "2026-11-20T16:30:00Z",
+    "last_successful_sync_at": "2026-11-20T16:30:00Z",
+    "sync_status": "success",
+    "window_from": "2026-08-22T00:00:00Z",
+    "window_to": "2026-11-20T16:30:00Z",
+    "default_branch_only": true,
+    "missing_sections": [],
+    "caps": {
+      "commits": 1000,
+      "pull_requests": 500,
+      "issues": 500
+    },
+    "notes": []
+  }
+}

@@ -69,3 +69,23 @@ def mean_merge_time(pairs: Iterable[tuple[datetime, datetime]]) -> MergeTime:
     if not durations:
         return MergeTime(None, 0)
     return MergeTime(round(sum(durations) / len(durations) / 3600, 2), len(durations))
+
+
+@dataclass(frozen=True)
+class MetricChange:
+    """One metric in two periods of equal length (FR-038)."""
+
+    key: str
+    current: int
+    previous: int
+
+    @property
+    def absolute_change(self) -> int:
+        return self.current - self.previous
+
+    @property
+    def percentage_change(self) -> float | None:
+        """Percent of the previous value (1 decimal); ``None`` (N/A) for a zero base."""
+        if self.previous == 0:
+            return None
+        return round(self.absolute_change / self.previous * 100, 1)
