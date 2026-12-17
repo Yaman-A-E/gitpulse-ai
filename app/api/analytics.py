@@ -1,4 +1,4 @@
-"""Analytics endpoints (API_CONTRACT.md §5): ``overview`` and ``health-signals``.
+"""Analytics endpoints (API_CONTRACT.md §5): overview, timeline, health signals, compare.
 
 Routes only parse and validate the query and call the analytics service: no SQL and no
 language model here. Dates must be exactly ``YYYY-MM-DD`` (UTC calendar days, both ends
@@ -14,15 +14,24 @@ from fastapi import APIRouter, Depends, Path, Query, Request
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.domain.enums import EvidenceType
 from app.domain.health import Thresholds
-from app.schemas.analytics import HealthSignalsResponse, OverviewResponse
+from app.schemas.analytics import (
+    CompareResponse,
+    HealthSignalsResponse,
+    OverviewResponse,
+    TimelineResponse,
+)
 from app.schemas.common import Caps, ErrorResponse
 from app.services.analytics_service import AnalyticsService
+from app.services.compare_service import CompareService
 from app.services.health_service import HealthService
+from app.services.timeline_service import TimelineService
 
 router = APIRouter(prefix="/api/repositories", tags=["analytics"])
 
 MAX_BIGINT = 9_223_372_036_854_775_807
+MAX_PAGE = 100_000
 DAY_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
 
 
@@ -52,8 +61,18 @@ def get_health_service(request: Request) -> HealthService:
     return HealthService(**_service_options(request))
 
 
+def get_timeline_service(request: Request) -> TimelineService:
+    return TimelineService(**_service_options(request))
+
+
+def get_compare_service(request: Request) -> CompareService:
+    return CompareService(**_service_options(request))
+
+
 Service = Annotated[AnalyticsService, Depends(get_analytics_service)]
 Health = Annotated[HealthService, Depends(get_health_service)]
+Timeline = Annotated[TimelineService, Depends(get_timeline_service)]
+Compare = Annotated[CompareService, Depends(get_compare_service)]
 Day = Annotated[str | None, Query(pattern=DAY_PATTERN, max_length=10)]
 
 
@@ -113,4 +132,46 @@ def get_health_signals(
         date_from=parse_day(date_from, "date_from"),
         date_to=parse_day(date_to, "date_to"),
         thresholds=Thresholds(pr_wait_days, issue_idle_days, drop_ratio),
+    )
+
+
+@router.get(
+    "/{id}/timeline",
+    response_model=TimelineResponse,
+    responses=_errors(404, 409, 422, 503),
+)
+def get_timeline(
+    id: Annotated[int, Path(ge=1, le=MAX_BIGINT)],
+    service: Timeline,
+    date_from: Day = None,
+    date_to: Day = None,
+    type: Literal["all", "commit", "pull_request", "issue"] = "all",
+    page: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 1,
+    per_page: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> TimelineResponse:
+    return service.timeline(
+        id,
+        date_from=parse_day(date_from, "date_from"),
+        date_to=parse_day(date_to, "date_to"),
+        event_type=None if type == "all" else EvidenceType(type),
+        page=page,
+        per_page=per_page,
+    )
+
+
+@router.get(
+    "/{id}/compare",
+    response_model=CompareResponse,
+    responses=_errors(404, 409, 422, 503),
+)
+def get_compare(
+    id: Annotated[int, Path(ge=1, le=MAX_BIGINT)],
+    service: Compare,
+    date_from: Day = None,
+    date_to: Day = None,
+) -> CompareResponse:
+    return service.compare(
+        id,
+        date_from=parse_day(date_from, "date_from"),
+        date_to=parse_day(date_to, "date_to"),
     )

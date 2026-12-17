@@ -1,0 +1,87 @@
+{
+  "repository_id": 7,
+  "period": {
+    "date_from": "2026-11-01",
+    "date_to": "2026-11-20",
+    "timezone": "UTC"
+  },
+  "items": [
+    {
+      "event_id": "pr:12:merged",
+      "type": "pull_request",
+      "event_kind": "merged",
+      "event_at": "2026-11-14T11:00:00Z",
+      "title": "Improve token handling",
+      "summary": "Updates the authentication flow. Fixes #7",
+      "evidence_id": "pr:12",
+      "html_url": "https://github.com/example/project/pull/12",
+      "relations": [
+        {
+          "target_evidence_id": "issue:7",
+          "relation_type": "issue_pr_verified_reference",
+          "confidence": "verified"
+        },
+        {
+          "target_evidence_id": "commit:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "relation_type": "pr_contains_commit",
+          "confidence": "verified"
+        },
+        {
+          "target_evidence_id": "issue:7",
+          "relation_type": "issue_pr_reference",
+          "confidence": "reference_only"
+        }
+      ]
+    },
+    {
+      "event_id": "commit:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:committed",
+      "type": "commit",
+      "event_kind": "committed",
+      "event_at": "2026-11-13T09:00:00Z",
+      "title": "Refresh expired tokens",
+      "summary": null,
+      "evidence_id": "commit:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "html_url": "https://github.com/example/project/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "relations": [
+        {
+          "target_evidence_id": "pr:12",
+          "relation_type": "pr_contains_commit",
+          "confidence": "verified"
+        }
+      ]
+    },
+    {
+      "event_id": "issue:9:opened",
+      "type": "issue",
+      "event_kind": "opened",
+      "event_at": "2026-11-02T08:00:00Z",
+      "title": "Docs are outdated",
+      "summary": null,
+      "evidence_id": "issue:9",
+      "html_url": "https://github.com/example/project/issues/9",
+      "relations": []
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "per_page": 20,
+    "total_items": 3,
+    "total_pages": 1
+  },
+  "coverage": {
+    "data_partial": false,
+    "data_cutoff_at": "2026-11-20T16:30:00Z",
+    "last_successful_sync_at": "2026-11-20T16:30:00Z",
+    "sync_status": "success",
+    "window_from": "2026-08-22T00:00:00Z",
+    "window_to": "2026-11-20T16:30:00Z",
+    "default_branch_only": true,
+    "missing_sections": [],
+    "caps": {
+      "commits": 1000,
+      "pull_requests": 500,
+      "issues": 500
+    },
+    "notes": []
+  }
+}

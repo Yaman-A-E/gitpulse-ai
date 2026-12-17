@@ -1,4 +1,4 @@
-"""DTOs of the analytics API (API_CONTRACT.md §5.1)."""
+"""DTOs of the analytics API (API_CONTRACT.md §5)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.schemas.common import DataCoverage, UtcDateTime
+from app.schemas.common import DataCoverage, Pagination, UtcDateTime
 
 
 class PeriodView(BaseModel):
@@ -78,4 +78,64 @@ class HealthSignalsResponse(BaseModel):
     period: PeriodView
     evaluated_at: UtcDateTime
     signals: list[SignalView]
+    coverage: DataCoverage
+
+
+class RelationView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_evidence_id: str
+    relation_type: Literal[
+        "pr_contains_commit", "issue_pr_reference", "issue_pr_verified_reference"
+    ]
+    confidence: Literal["verified", "reference_only"]
+
+
+class TimelineItem(BaseModel):
+    """``title``/``summary`` are untrusted GitHub text: render them as plain text only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: str
+    type: Literal["commit", "pull_request", "issue"]
+    event_kind: Literal["committed", "opened", "merged", "closed"]
+    event_at: UtcDateTime
+    title: str
+    summary: str | None
+    evidence_id: str
+    html_url: str
+    relations: list[RelationView]
+
+
+class TimelineResponse(BaseModel):
+    """API_CONTRACT §5.2."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repository_id: int
+    period: PeriodView
+    items: list[TimelineItem]
+    pagination: Pagination
+    coverage: DataCoverage
+
+
+class MetricChangeView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: Literal["commit_count", "merged_pr_count", "closed_issue_count"]
+    current: int = Field(ge=0)
+    previous: int = Field(ge=0)
+    absolute_change: int
+    percentage_change: float | None
+
+
+class CompareResponse(BaseModel):
+    """API_CONTRACT §5.4. Current open counts are deliberately not compared."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    repository_id: int
+    current_period: PeriodView
+    previous_period: PeriodView
+    metrics: list[MetricChangeView]
     coverage: DataCoverage

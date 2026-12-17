@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API ve deterministik analiz uç noktaları (`overview`, `health-signals`) bulunur. Timeline, dönem karşılaştırması ve web arayüzü henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API ve deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) bulunur. Yapay zekâ destekli soru-cevap, raporlar ve web arayüzü henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -202,6 +202,21 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Süreler `evaluated_at` anına göre ölçülür. Bu an son kullanılabilir senkronizasyonun veri kesim zamanıdır, yani aynı veri her zaman aynı sinyalleri verir. Veri 24 saatten eskiyse `sync_data_stale` notu eklenir.
 - `severity` yalnız sıralama etiketidir: eşiğin iki katını aşan süreler ve aktivite düşüşü `warning`, diğerleri `info`. Sinyaller risk, hata ya da kişi performansı hakkında hüküm değildir. Dil modeli kullanılmaz.
 - Bir kural güvenilir hesaplanamıyorsa sinyal üretilmez; `coverage.notes` içine `insufficient_data_for_signal` ve `<kural>_not_evaluated` eklenir. Bu durumlar şunlardır: önceki dönem senkronize edilen pencerenin dışında, önceki dönemde hiç commit yok (oran hesaplanamaz) ya da ilgili bölüm eksik senkronize edilmiş. Sinyal olmaması "sorun yok" anlamına gelmez. Örnek yanıtlar: `tests/fixtures/api/health_signals/`.
+
+**Zaman çizelgesi (`GET /api/repositories/{id}/timeline`):**
+
+- Sorgu: overview ile aynı `date_from` / `date_to` kuralları, `type=all|commit|pull_request|issue` (varsayılan `all`), `page` ve `per_page` (varsayılan 20, en çok 100).
+- Yalnız GitHub'da kaydedilmiş anlar olay olur: commit (`committed`), PR açılışı ve birleşmesi (`opened`, `merged`; merge edilmeden kapandıysa `closed`), issue açılışı ve kapanışı (`opened`, `closed`). `updated_at` olay sayılmaz.
+- Sıra en yeniden eskiye doğrudur ve aynı ana denk gelen olaylarda da sabittir; veri değişmedikçe sayfalar arasında olay tekrarlanmaz veya atlanmaz.
+- Her olayda kaynak kimliği (`evidence_id`), GitHub bağlantısı ve kanıt dereceli ilişkiler (`relations`) vardır: `pr_contains_commit` ve `issue_pr_verified_reference` (`verified`), `issue_pr_reference` (`reference_only`; yalnız metinde atıf, çözüldüğü anlamına gelmez). PR'ın commit'i varsayılan dalda bulunmasa da ilişki gösterilir. Olay başına en çok 100 ilişki döner; kesilirse `timeline_relations_truncated` notu eklenir.
+- `title` ve `summary` GitHub'dan gelen düz metindir (özet en çok 280 karakter); HTML olarak işlenmemelidir.
+
+**Dönem karşılaştırması (`GET /api/repositories/{id}/compare`):**
+
+- Seçilen dönemi hemen önceki aynı uzunluktaki dönemle karşılaştırır: commit, merge edilen PR ve kapanan issue sayıları; mutlak fark ve yüzde değişim (1 ondalık).
+- Önceki değer 0 ise yüzde `null` döner (arayüzde N/A). Açık PR/issue sayıları son senkronizasyonun durumu olduğu için karşılaştırılmaz.
+- Önceki dönem senkronize edilen pencereden önce başlıyorsa `data_partial: true` ve `previous_period_outside_sync_window` notu döner. Pencere 90 gün olduğundan varsayılan 90 günlük dönemde bu not her zaman görünür; güvenilir karşılaştırma için 45 gün veya daha kısa dönem seçilmelidir.
+- Örnek yanıtlar: `tests/fixtures/api/timeline/` ve `tests/fixtures/api/compare/`.
 
 **Senkronizasyon API'si (`app/api/sync_runs.py`):**
 

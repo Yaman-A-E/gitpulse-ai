@@ -12,7 +12,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 
+from sqlalchemy.orm import Session
+
 from app.core.errors import AppError
+from app.db.models import SyncRunRow
 from app.db.repositories import analytics_store, repository_store
 from app.db.session import Database
 from app.domain.metrics import Interval, activity_series, mean_merge_time
@@ -83,6 +86,17 @@ class AnalyticsService:
         except PeriodError as exc:
             raise period_error(exc) from None
 
+    def _usable_data(self, session: Session, repository_id: int) -> tuple[DataCoverage, SyncRunRow]:
+        """Coverage and last usable sync of a repository, or ``404`` / ``409``."""
+        row = repository_store.get_repository(session, repository_id)
+        if row is None:
+            raise repository_not_found()
+        usable = repository_store.latest_usable_sync_run(session, repository_id)
+        if usable is None:
+            raise no_sync_data()
+        latest = repository_store.latest_sync_runs(session, [repository_id]).get(repository_id)
+        return build_coverage(row, latest, usable, self._caps), usable
+
     def overview(
         self,
         repository_id: int,
@@ -94,14 +108,7 @@ class AnalyticsService:
         period = self.period(date_from, date_to)
         start, end = period.start_utc, period.end_utc
         with guarded_session(self._database) as session:
-            row = repository_store.get_repository(session, repository_id)
-            if row is None:
-                raise repository_not_found()
-            usable = repository_store.latest_usable_sync_run(session, repository_id)
-            if usable is None:
-                raise no_sync_data()
-            latest = repository_store.latest_sync_runs(session, [repository_id]).get(repository_id)
-            coverage = build_coverage(row, latest, usable, self._caps)
+            coverage, _ = self._usable_data(session, repository_id)
 
             commits = analytics_store.commit_count(session, repository_id, start, end)
             per_day = analytics_store.commits_per_day(session, repository_id, start, end)

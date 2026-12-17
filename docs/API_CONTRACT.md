@@ -322,7 +322,8 @@ Query: `page`, `per_page`, opsiyonel `q` (maks. 100 karakter, yalnız yerel tam 
 **Semantik:**
 
 - Commit olay zamanı `committed_at`; PR/issue'da oluşturulma, kapanma, merge gibi **gerçekte kaydedilmiş** olaylardan uygun event üretilir. `updated_at` veri değişikliği göstergesidir, audit log olmadığı için tekil tarihsel değişiklik serisi gibi çoğaltılmaz.
-- `event_id` seçilen repo içinde deterministiktir; `evidence_id` olayın arkasındaki **nesne** kimliğidir.
+- `event_kind`: commit için `committed`; PR için `opened`, `merged` veya (merge edilmeden kapandıysa) `closed`; issue için `opened`, `closed`. Aynı ana denk gelen olayların sırası sabittir.
+- `event_id` seçilen repo içinde deterministiktir; `evidence_id` olayın arkasındaki **nesne** kimliğidir. `title` ve `summary` düz metindir; açıklama yoksa `summary` `null` olur.
 - `relations[].relation_type`: `pr_contains_commit`, `issue_pr_reference`, `issue_pr_verified_reference`. `confidence`: `verified` veya `reference_only`. Gösterimde `reference_only` kesin düzeltme/çözüm demek değildir.
 - PR'nin `pr_commit_links.commit_sha` değeri `commits` tablosunda bulunmasa bile ilişki referansı geçerlidir. Ancak default-branch commit detail'i varmış gibi göstermemek gerekir.
 - `GET /timeline` gerçek GitHub zaman geçmişini tam yeniden inşa etmeyi vaat etmez; elde bulunan snapshot kayıtlarına dayalı timeline gösterir.
@@ -374,7 +375,8 @@ Query: `page`, `per_page`, opsiyonel `q` (maks. 100 karakter, yalnız yerel tam 
 ```
 
 - `previous=0` ise `percentage_change=null` (UI: `N/A`), sıfır bölme yok.
-- `coverage.window_from` önceki dönemi kapsamıyorsa `data_partial=true` + note; fark güvenilir sayı gibi sunulmaz.
+- `coverage.window_from` önceki dönemi kapsamıyorsa `data_partial=true` + `previous_period_outside_sync_window` notu; fark güvenilir sayı gibi sunulmaz.
+- `metrics[].key`: `commit_count`, `merged_pr_count`, `closed_issue_count`; tanımlar `overview` ile aynıdır. `percentage_change` 1 ondalığa yuvarlanır.
 - Açık PR/issue **güncel durum** metrikleri geçmiş iki dönem için karşılaştırılmaz.
 
 ## 6. AI sohbet API'si (`WP-18`, `WP-19`)
