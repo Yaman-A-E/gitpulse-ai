@@ -183,7 +183,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 **Özet metrikler (`GET /api/repositories/{id}/overview`):**
 
-- Sorgu: `date_from` ve `date_to` (`YYYY-MM-DD`, UTC takvim günü, iki uç dahil) ile `interval=day|week` (varsayılan `week`). İkisi de verilmezse bugün dahil son 90 UTC günü kullanılır. Yalnız biri verilirse `422 DATE_RANGE_INCOMPLETE`, başlangıç bitişten sonraysa `422 INVALID_DATE_RANGE`, dönem 366 günü (`GITPULSE_MAX_DATE_RANGE_DAYS`) aşarsa `422 DATE_RANGE_TOO_LARGE`. Sorgular `[date_from 00:00Z, date_to + 1 gün 00:00Z)` aralığını kullanır.
+- Sorgu: `date_from` ve `date_to` (`YYYY-MM-DD`, UTC takvim günü, iki uç dahil) ile `interval=day|week` (varsayılan `week`). İkisi de verilmezse bugün dahil son 90 UTC günü kullanılır. Yalnız biri verilirse `422 DATE_RANGE_INCOMPLETE`, başlangıç bitişten sonraysa ya da tarih 1970-01-01 – 2999-12-31 dışındaysa `422 INVALID_DATE_RANGE`, dönem 366 günü (`GITPULSE_MAX_DATE_RANGE_DAYS`) aşarsa `422 DATE_RANGE_TOO_LARGE`. Sorgular `[date_from 00:00Z, date_to + 1 gün 00:00Z)` aralığını kullanır.
 - `commit_count`: varsayılan daldaki commit'ler (`committed_at`). `merged_pr_count`: dönem içinde merge edilen PR'lar (`merged_at`); merge edilmeden kapatılanlar sayılmaz. `closed_issue_count`: dönem içinde kapanan gerçek issue'lar (`closed_at`).
 - `open_pr_count_current` / `open_issue_count_current`: son senkronizasyondaki açık kayıtlardır; seçilen dönemin geçmiş durumu değildir.
 - `mean_pr_merge_hours`: dönemde merge edilen PR'larda `merged_at − created_at` ortalaması (saat, 2 ondalık) ve örnek sayısı. Merge yoksa `null` ve `0`; ortalama uydurulmaz.

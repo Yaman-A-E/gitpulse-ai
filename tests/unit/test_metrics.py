@@ -51,6 +51,10 @@ def test_default_period_is_the_last_90_utc_days_including_today() -> None:
         (None, date(2026, 11, 1), "DATE_RANGE_INCOMPLETE"),
         (date(2026, 11, 2), date(2026, 11, 1), "INVALID_DATE_RANGE"),
         (date(2025, 11, 19), date(2026, 11, 20), "DATE_RANGE_TOO_LARGE"),  # 367 days
+        (date(1969, 12, 31), date(1970, 1, 2), "INVALID_DATE_RANGE"),
+        (date(1, 1, 1), date(1, 1, 5), "INVALID_DATE_RANGE"),
+        (date(2999, 12, 31), date(3000, 1, 1), "INVALID_DATE_RANGE"),
+        (date(9999, 12, 30), date(9999, 12, 31), "INVALID_DATE_RANGE"),
     ],
 )
 def test_invalid_periods(date_from: date | None, date_to: date | None, code: str) -> None:
@@ -62,6 +66,13 @@ def test_invalid_periods(date_from: date | None, date_to: date | None, code: str
 def test_largest_and_smallest_allowed_periods() -> None:
     assert resolve_period(date(2025, 11, 20), TODAY, today=TODAY, max_days=366).days == 366
     assert resolve_period(TODAY, TODAY, today=TODAY, max_days=366).days == 1
+
+
+def test_outermost_accepted_days_have_usable_boundaries() -> None:
+    first = resolve_period(date(1970, 1, 1), date(1970, 1, 1), today=TODAY, max_days=366)
+    assert first.previous().date_from == date(1969, 12, 31)
+    last = resolve_period(date(2999, 12, 31), date(2999, 12, 31), today=TODAY, max_days=366)
+    assert last.end_utc == _dt("3000-01-01T00:00:00Z")
 
 
 def test_naive_now_is_refused() -> None:

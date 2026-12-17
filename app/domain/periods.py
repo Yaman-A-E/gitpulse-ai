@@ -12,6 +12,10 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
 DEFAULT_PERIOD_DAYS = 90
+# Accepted calendar days. Git history cannot be older than the Unix epoch in practice;
+# the limits also keep "one day after" and "the previous period" inside Python's range.
+MIN_DAY = date(1970, 1, 1)
+MAX_DAY = date(2999, 12, 31)
 
 
 class PeriodError(ValueError):
@@ -67,7 +71,8 @@ def resolve_period(
 ) -> Period:
     """The requested period, or the default last ``DEFAULT_PERIOD_DAYS`` UTC days.
 
-    Both dates or neither; ``date_from <= date_to``; at most ``max_days`` days.
+    Both dates or neither; ``MIN_DAY <= date_from <= date_to <= MAX_DAY``; at most
+    ``max_days`` days.
     """
     if (date_from is None) != (date_to is None):
         raise PeriodError(
@@ -77,6 +82,10 @@ def resolve_period(
         period = Period(today - timedelta(days=DEFAULT_PERIOD_DAYS - 1), today)
     else:
         period = Period(date_from, date_to)
+    if period.date_from < MIN_DAY or period.date_to > MAX_DAY:
+        raise PeriodError(
+            "INVALID_DATE_RANGE", f"Tarihler {MIN_DAY} ile {MAX_DAY} arasında olmalı."
+        )
     if period.days > max_days:
         raise PeriodError(
             "DATE_RANGE_TOO_LARGE", f"Seçilen dönem en fazla {max_days} gün olabilir."

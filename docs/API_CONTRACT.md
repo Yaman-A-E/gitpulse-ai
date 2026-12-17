@@ -40,7 +40,7 @@
 ### 1.1 Kanonik tarih ve kapsam davranışı
 
 - Filtre gerektiren `overview`, `timeline`, `health-signals`, `compare`, `chat` ve rapor oluşturma isteklerinde `date_from` ve `date_to` adları kullanılır. İkisi de verilmediyse varsayılan 90 günlük dönem atanır; yalnız biri verilirse `422 DATE_RANGE_INCOMPLETE` döner.
-- Başlangıç bitişten büyükse `422 INVALID_DATE_RANGE`; raporlama için çok geniş dönemler uygulama güvenli bütçesine göre `422 DATE_RANGE_TOO_LARGE` (varsayılan en fazla 366 gün). Sınır `.env`/konfigürasyonla yalnız GitPulse için değiştirilebilir; UI da aynı sınırı gösterir.
+- Başlangıç bitişten büyükse ya da tarih 1970-01-01 – 2999-12-31 aralığı dışındaysa `422 INVALID_DATE_RANGE`; raporlama için çok geniş dönemler uygulama güvenli bütçesine göre `422 DATE_RANGE_TOO_LARGE` (varsayılan en fazla 366 gün). Sınır `.env`/konfigürasyonla yalnız GitPulse için değiştirilebilir; UI da aynı sınırı gösterir.
 - Snapshot'a dayalı metriklerde dönemin dışındaki bir olay o dönemde olmuş gibi anlatılmaz. Güncel açık PR/issue sayısı **son senkronizasyon anındaki** durumdur, geçmiş tarihin anlık fotoğrafı değildir.
 - Raporların `data_cutoff_at` alanı `NULL` olamaz; bu timestamp yoksa rapor üretilmez ve `409 NO_SYNC_DATA` döner. Sadece son başarılı sync değil, son kullanılabilir ve açıkça nitelendirilmiş partial sync de kapsama kaynak olabilir; `data_partial` durumuna yansır.
 - Zaman damgası sorgularda UTC, frontend görüntüleme yerel saat dilimi kullanabilir; backend veri yorumunu buna göre değiştirmez.

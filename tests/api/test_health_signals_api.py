@@ -59,6 +59,8 @@ def test_bad_thresholds_are_422(api: TestClient, query: dict[str, str]) -> None:
     [
         ({"date_from": "2026-11-01"}, "DATE_RANGE_INCOMPLETE"),
         ({"date_from": "2026-11-02", "date_to": "2026-11-01"}, "INVALID_DATE_RANGE"),
+        ({"date_from": "0001-01-01", "date_to": "0001-01-05"}, "INVALID_DATE_RANGE"),
+        ({"date_from": "9999-12-30", "date_to": "9999-12-31"}, "INVALID_DATE_RANGE"),
         ({"date_from": "2025-01-01", "date_to": "2026-01-02"}, "DATE_RANGE_TOO_LARGE"),
     ],
 )
