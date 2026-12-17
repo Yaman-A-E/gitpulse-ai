@@ -133,6 +133,7 @@ class EvidencePackage:
     diffs: tuple[CommitDiff, ...] = ()
     notes: tuple[str, ...] = ()
     version: str = RETRIEVAL_VERSION
+    repository_full_name: str = ""
     _by_id: Mapping[str, EvidenceItem] = field(default_factory=dict, repr=False)
 
     @property
@@ -260,6 +261,7 @@ class EvidenceService(AnalyticsService):
             mode=mode,
             total_chars=total,
             notes=tuple(notes),
+            repository_full_name=repo.full_name,
             _by_id={str(item.evidence_id): item for item in items},
         )
         return package, repo
