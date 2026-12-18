@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API ve deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) bulunur. Yapay zekâ destekli soru-cevap, raporlar ve web arayüzü henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) ve kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti bulunur. Raporlar ve web arayüzü henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -218,7 +218,16 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Önceki dönem senkronize edilen pencereden önce başlıyorsa `data_partial: true` ve `previous_period_outside_sync_window` notu döner. Pencere 90 gün olduğundan varsayılan 90 günlük dönemde bu not her zaman görünür; güvenilir karşılaştırma için 45 gün veya daha kısa dönem seçilmelidir.
 - Örnek yanıtlar: `tests/fixtures/api/timeline/` ve `tests/fixtures/api/compare/`.
 
-**Kaynağa dayalı soru-cevap (`app/services/chat_service.py`; HTTP ucu ve geçmiş kaydı sonraki adımda):**
+**Sohbet API'si (`app/api/chat.py`):**
+
+- `POST /api/repositories/{id}/chat` gövdesi: `question` (boşluklar atıldıktan sonra 3–2.000 karakter), isteğe bağlı `session_id`, `date_from` / `date_to`, `types` (`commit`, `pull_request`, `issue`; tekrarlar tekilleştirilir, boş liste `422`), `include_diff`. Bilinmeyen alan `422`.
+- Yapay zekâ yapılandırılmamışsa `503 LLM_NOT_CONFIGURED` döner ve hiçbir şey kaydedilmez. Dönem, repo, kullanılabilir senkronizasyon ve oturum kayıttan önce denetlenir: başka repoya ait oturum `409 STALE_SESSION_CONTEXT`, bilinmeyen oturum `404 SESSION_NOT_FOUND`.
+- Oturum ve kullanıcı mesajı önce kaydedilir, sonra kaynağa dayalı cevap üretilir ve doğrulanan cevap tek asistan mesajı olarak saklanır (kaynak anlık görüntüsü: `evidence_id`, `type`, `url`). Model hata verirse soru kalır ama asistan mesajı yazılmaz; hata gövdesinde `session_id` ve `user_message_id` bulunur.
+- Yanıt: `session_id`, mesaj kimlikleri, `answer`, sunucuda oluşturulan `sources` (başlık, tarih, GitHub bağlantısı), `uncertainty_notes`, `insufficient_evidence`, `model_id`, `coverage`.
+- `GET /api/repositories/{id}/chat-sessions` oturumları en son güncellenenden başlayarak mesaj sayılarıyla listeler; `GET /api/chat-sessions/{id}/messages` mesajları eskiden yeniye, kaydedildikleri kaynaklarla döndürür. Sonraki senkronizasyonlar eski cevapların kaynaklarını değiştirmez.
+- Dakikalık token bütçesi (`GITPULSE_LLM_SOFT_TPM_BUDGET`) dolarsa `429 RATE_LIMITED` ve `Retry-After` döner; varsayılan ayarlarla art arda sorulan uzun sorular arasında kısa bir bekleme gerekebilir.
+
+**Kaynağa dayalı soru-cevap (`app/services/chat_service.py`):**
 
 - Akış: AI yapılandırması yoksa hemen `503 LLM_NOT_CONFIGURED`. Varsa önce kanıt paketi hazırlanır; ilgili kayıt yoksa model hiç çağrılmaz ve "kayıt bulunamadı" diyen sabit, temkinli bir cevap döner (`insufficient_evidence: true`, kaynak yok).
 - Modele giden kanıt `GITPULSE_LLM_MAX_INPUT_TOKENS` sınırına sığdırılır: alıntılar ve diff'ler kısaltılır, gerekirse en düşük sıradaki kayıtlar çıkarılır. Cevabın atıf yapabileceği kayıtlar yalnız modele gerçekten gönderilenlerdir.

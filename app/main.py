@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app import __version__
 from app.api.analytics import router as analytics_router
+from app.api.chat import router as chat_router
 from app.api.health import router as health_router
 from app.api.repositories import router as repositories_router
 from app.api.sync_runs import router as sync_runs_router
@@ -144,6 +145,7 @@ def create_app(
     app.include_router(repositories_router)
     app.include_router(sync_runs_router)
     app.include_router(analytics_router)
+    app.include_router(chat_router)
     mount_web(app)
 
     logger.info(

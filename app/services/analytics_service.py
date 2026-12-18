@@ -97,6 +97,12 @@ class AnalyticsService:
         latest = repository_store.latest_sync_runs(session, [repository_id]).get(repository_id)
         return build_coverage(row, latest, usable, self._caps), usable
 
+    def require_usable(self, repository_id: int) -> DataCoverage:
+        """``404`` / ``409 NO_SYNC_DATA`` before anything is written for a repository."""
+        with guarded_session(self._database) as session:
+            coverage, _ = self._usable_data(session, repository_id)
+        return coverage
+
     def overview(
         self,
         repository_id: int,
