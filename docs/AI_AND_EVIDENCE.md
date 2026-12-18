@@ -433,6 +433,12 @@ Uygulamadaki `report-metrics-v1` snapshot'ı bu örneğin alanlarını aynen ta�
 
 `data_cutoff_at` rapor tablosunda ayrıca bulunur; JSON alanıyla uyuşmalıdır. `reports.date_from/to` DATE, UTC inclusive. Kaydedilmiş raporun kanıtları daha sonra yeniden lookup edilerek değiştirilmez.
 
+**Uygulama notu (rapor anlatısı):**
+- Çıktı şeması: `summary`, `highlights[]` (metin içi `[evidence_id]` atıflarıyla), `signals_commentary`, `uncertainty_notes[]`, `evidence_ids[]`, `insufficient_evidence`.
+- Backend denetimi: izin listesi dışı atıf, dönemde merge edilmemiş PR'a merge iddiası, kayıtlı olmayan ilişki iddiası ve veride olmayan sayı/hash/numara içeren cümleler çıkarılır.
+- Anlatı sabit bölüm başlıklarıyla düz metin olarak saklanır (`Özet`, `Önemli değişiklikler`, `Gözlenen sinyaller`, `Belirsizlikler`).
+- Hız limiti (`429`) rapor kaydı oluşturmaz; diğer model hatalarında `partial_without_narrative` kaydedilir ve hata kodu `metrics_json.ai_failure_code` alanına yazılır. Anlatı notları `metrics_json.report_notes` alanında tutulur.
+
 ### 9.3 Markdown dışa aktarma
 
 - `Content-Type: text/markdown; charset=utf-8` ve güvenli `Content-Disposition` dosya adı kullan.

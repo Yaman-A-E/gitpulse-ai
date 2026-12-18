@@ -15,7 +15,9 @@ A report starts from numbers that do not depend on a language model:
 * the GitHub records the deterministic part refers to (signal entities) are listed as
   sources, each URL checked again against the repository.
 
-The narrative (WP-21) and the immutable INSERT (WP-22) build on :class:`ReportBasis`.
+The narrative (WP-21) and the immutable INSERT (WP-22) build on :class:`ReportBasis`;
+:meth:`ReportService.prepare` also selects the period's evidence for the narrative in
+the same transaction, so the narrative cannot describe newer data than the numbers.
 """
 
 from __future__ import annotations
@@ -52,6 +54,7 @@ from app.schemas.reports import (
 )
 from app.services.analytics_service import AnalyticsService, no_sync_data
 from app.services.compare_service import CompareService
+from app.services.evidence_service import EvidenceLimits, EvidenceService, ReportEvidence
 from app.services.health_service import HealthService
 from app.services.repository_service import guarded_session, repository_not_found
 
@@ -96,8 +99,12 @@ class ReportBasis:
     def notes(self) -> list[str]:
         return list(self.snapshot.coverage.notes)
 
-    def metrics_json(self, *, ai_failure_code: str | None = None) -> dict[str, Any]:
-        snapshot = self.snapshot.model_copy(update={"ai_failure_code": ai_failure_code})
+    def metrics_json(
+        self, *, ai_failure_code: str | None = None, report_notes: Iterable[str] = ()
+    ) -> dict[str, Any]:
+        snapshot = self.snapshot.model_copy(
+            update={"ai_failure_code": ai_failure_code, "report_notes": list(report_notes)}
+        )
         return snapshot.model_dump(mode="json")
 
     def signals_json(self) -> list[dict[str, Any]]:
@@ -199,6 +206,7 @@ class ReportService:
         max_range_days: int,
         clock: Callable[[], datetime] = _utc_now,
         thresholds: Thresholds | None = None,
+        evidence_limits: EvidenceLimits | None = None,
     ) -> None:
         options: dict[str, Any] = {
             "database": database,
@@ -210,6 +218,7 @@ class ReportService:
         self._analytics = AnalyticsService(**options)
         self._health = HealthService(**options)
         self._compare = CompareService(**options)
+        self._evidence = EvidenceService(**options, limits=evidence_limits or EvidenceLimits())
         self._thresholds = thresholds or Thresholds()
 
     def period(self, date_from: date | None, date_to: date | None) -> Period:
@@ -218,7 +227,26 @@ class ReportService:
     def basis(
         self, repository_id: int, *, date_from: date | None, date_to: date | None
     ) -> ReportBasis:
+        return self._read(repository_id, date_from, date_to, with_evidence=False)[0]
+
+    def prepare(
+        self, repository_id: int, *, date_from: date | None, date_to: date | None
+    ) -> tuple[ReportBasis, ReportEvidence]:
+        """Basis and the period's evidence, read from the same data state."""
+        basis, evidence = self._read(repository_id, date_from, date_to, with_evidence=True)
+        assert evidence is not None  # noqa: S101 - requested above
+        return basis, evidence
+
+    def _read(
+        self,
+        repository_id: int,
+        date_from: date | None,
+        date_to: date | None,
+        *,
+        with_evidence: bool,
+    ) -> tuple[ReportBasis, ReportEvidence | None]:
         period = self.period(date_from, date_to)
+        evidence: ReportEvidence | None = None
         with guarded_session(self._database) as session:
             _consistent_read(session)
             row = repository_store.get_repository(session, repository_id)
@@ -230,7 +258,9 @@ class ReportService:
             )
             health = self._health.signals_in(session, repository_id, period, self._thresholds)
             compare = self._compare.compare_in(session, repository_id, period)
-        return build_basis(
+            if with_evidence:
+                evidence = self._evidence.report_evidence_in(session, repository_id, period)
+        basis = build_basis(
             repository_id=repository_id,
             full_name=full_name,
             period=period,
@@ -238,3 +268,4 @@ class ReportService:
             health=health,
             compare=compare,
         )
+        return basis, evidence

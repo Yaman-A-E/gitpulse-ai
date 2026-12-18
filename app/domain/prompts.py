@@ -44,6 +44,13 @@ REPORT_SYSTEM_V1 = "\n".join(
         "Return the configured structured JSON schema. If claims cannot be grounded, "
         "give a cautious narrative.",
         "Write in Turkish.",
+        "summary: a short overview of the period based on TRUSTED_ANALYTICS.",
+        "highlights: at most 10 of the most important changes; each item describes one event "
+        "and cites its evidence inline as [evidence_id], e.g. [pr:12].",
+        "signals_commentary: explain the listed rule signals neutrally; empty if none.",
+        "Say merged only for items whose event is merged; say related only for pairs listed "
+        "in RELATIONS.",
+        "evidence_ids: every evidence_id you cited.",
     )
 )
 

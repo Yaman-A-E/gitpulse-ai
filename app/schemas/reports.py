@@ -58,6 +58,7 @@ class ReportMetricsSnapshot(BaseModel):
     signals_evaluated_at: UtcDateTime
     coverage: DataCoverage
     ai_failure_code: str | None = None
+    report_notes: list[str] = Field(default_factory=list)
 
 
 class ReportSource(BaseModel):
