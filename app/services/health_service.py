@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, timedelta
 
+from sqlalchemy.orm import Session
+
 from app.db.repositories import analytics_store
 from app.domain.health import (
     RULE_COMMIT_DROP,
@@ -75,24 +77,30 @@ class HealthService(AnalyticsService):
         thresholds: Thresholds,
     ) -> HealthSignalsResponse:
         period = self.period(date_from, date_to)
-        before = period.previous()
         with guarded_session(self._database) as session:
-            coverage, usable = self._usable_data(session, repository_id)
-            evaluated_at = usable.data_cutoff_at or usable.finished_at or usable.created_at
+            return self.signals_in(session, repository_id, period, thresholds)
 
-            open_prs = analytics_store.open_pull_requests(session, repository_id)
-            open_issues = analytics_store.open_issues(session, repository_id)
-            commits_now = analytics_store.commit_count(
+    def signals_in(
+        self, session: Session, repository_id: int, period: Period, thresholds: Thresholds
+    ) -> HealthSignalsResponse:
+        """The signals inside a caller's transaction (reports read one consistent state)."""
+        before = period.previous()
+        coverage, usable = self._usable_data(session, repository_id)
+        evaluated_at = usable.data_cutoff_at or usable.finished_at or usable.created_at
+
+        open_prs = analytics_store.open_pull_requests(session, repository_id)
+        open_issues = analytics_store.open_issues(session, repository_id)
+        commits_now = analytics_store.commit_count(
+            session, repository_id, period.start_utc, period.end_utc
+        )
+        commits_before = analytics_store.commit_count(
+            session, repository_id, before.start_utc, before.end_utc
+        )
+        merged = len(
+            analytics_store.merged_pull_requests(
                 session, repository_id, period.start_utc, period.end_utc
             )
-            commits_before = analytics_store.commit_count(
-                session, repository_id, before.start_utc, before.end_utc
-            )
-            merged = len(
-                analytics_store.merged_pull_requests(
-                    session, repository_id, period.start_utc, period.end_utc
-                )
-            )
+        )
 
         coverage = coverage_for_period(coverage, period)
         notes: list[str] = []

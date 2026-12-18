@@ -42,11 +42,15 @@ class CompareService(AnalyticsService):
         self, repository_id: int, *, date_from: date | None, date_to: date | None
     ) -> CompareResponse:
         period = self.period(date_from, date_to)
-        before = period.previous()
         with guarded_session(self._database) as session:
-            coverage, _ = self._usable_data(session, repository_id)
-            current = _counts(session, repository_id, period)
-            previous = _counts(session, repository_id, before)
+            return self.compare_in(session, repository_id, period)
+
+    def compare_in(self, session: Session, repository_id: int, period: Period) -> CompareResponse:
+        """The comparison inside a caller's transaction (reports read one consistent state)."""
+        before = period.previous()
+        coverage, _ = self._usable_data(session, repository_id)
+        current = _counts(session, repository_id, period)
+        previous = _counts(session, repository_id, before)
         window_from = coverage.window_from
         coverage = coverage_for_period(coverage, period)
         if window_from is None or before.start_utc < window_from:
