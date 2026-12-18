@@ -3,20 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <title>GitPulse AI</title>
   <link rel="stylesheet" href="/static/css/base.css">
+  <script type="module" src="/static/js/app.js"></script>
 </head>
 <body>
-  <main class="shell">
-    <h1>GitPulse AI</h1>
-    <p class="lead">Kanıta dayalı GitHub geliştirme analizi ve raporlama.</p>
-    <section class="notice" aria-labelledby="status-title">
-      <h2 id="status-title">Arayüz geliştirme aşamasında</h2>
-      <p>Bu sayfa yalnızca uygulama iskeletinin aynı adresten (same-origin) statik içerik
-        sunabildiğini gösterir. Depo yönetimi, senkronizasyon, dashboard, sohbet ve rapor
-        ekranları henüz geliştirilmedi; burada hiçbir veri gösterilmez.</p>
-      <p>Servis durumu: <a href="/api/health">/api/health</a></p>
-    </section>
+  <a class="skip-link" href="#main">İçeriğe geç</a>
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="brand" href="#/">GitPulse AI</a>
+      <p class="selected-repo" id="selected-repo" aria-live="polite">Seçili repository yok</p>
+    </div>
+    <nav class="site-nav" aria-label="Ana menü">
+      <ul class="site-nav__list" id="site-nav">
+        <li><a href="#/" data-nav="home">Repository'ler</a></li>
+        <li><a href="#/" data-nav="overview" data-repo-page="">Genel bakış</a></li>
+        <li><a href="#/" data-nav="timeline" data-repo-page="timeline">Zaman çizelgesi</a></li>
+        <li><a href="#/" data-nav="health" data-repo-page="health">Sağlık sinyalleri</a></li>
+        <li><a href="#/" data-nav="compare" data-repo-page="compare">Karşılaştırma</a></li>
+        <li><a href="#/" data-nav="chat" data-repo-page="chat">AI asistan</a></li>
+        <li><a href="#/" data-nav="reports" data-repo-page="reports">Raporlar</a></li>
+      </ul>
+    </nav>
+  </header>
+  <main id="main" class="page" tabindex="-1">
+    <noscript>
+      <section class="panel">
+        <h1>JavaScript gerekli</h1>
+        <p>GitPulse AI arayüzü tarayıcıda JavaScript ile çalışır. API'ye doğrudan
+          <code>/api</code> adresinden erişilebilir.</p>
+      </section>
+    </noscript>
   </main>
+  <footer class="site-footer">
+    <p>GitPulse AI yalnız herkese açık GitHub kayıtlarını salt-okunur kullanır. Sayılar
+      hesaplanmış verilerdir; yapay zekâ metinleri kaynaklarıyla birlikte değerlendirilmelidir.</p>
+  </footer>
 </body>
 </html>

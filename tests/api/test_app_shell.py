@@ -21,7 +21,7 @@ def test_index_page_is_served_same_origin(make_client: ClientFactory) -> None:
     response = make_client().get("/")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert "geliştirme aşamasında" in response.text
+    assert '<script type="module" src="/static/js/app.js"></script>' in response.text
     assert_no_secret(response.text)
 
 

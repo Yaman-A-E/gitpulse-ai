@@ -27,6 +27,7 @@ from app.core.config import Settings, load_settings
 from app.core.errors import Utf8JSONResponse, register_error_handlers
 from app.core.logging import configure_logging
 from app.core.origin import register_origin_guard
+from app.core.security_headers import register_security_headers
 from app.db.session import Database
 from app.db.target import application_target
 from app.integrations.github_client import GitHubClient
@@ -142,6 +143,7 @@ def create_app(
 
     register_error_handlers(app)
     register_origin_guard(app)
+    register_security_headers(app)  # outermost: also on guard and error responses
     app.include_router(health_router)
     app.include_router(repositories_router)
     app.include_router(sync_runs_router)
