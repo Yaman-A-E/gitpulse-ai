@@ -28,13 +28,19 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Live GitHub/LLM tests run only when explicitly selected with ``-m live``."""
-    if "live" in (config.option.markexpr or ""):
-        return
-    skip_live = pytest.mark.skip(reason="NOT_RUN: canlı test istenmedi (pytest -m live).")
-    for item in items:
-        if item.get_closest_marker("live") is not None:
-            item.add_marker(skip_live)
+    """Live GitHub/LLM tests and browser tests run only when selected (``-m live``/``-m e2e``)."""
+    selected = config.option.markexpr or ""
+    reasons = {
+        "live": "NOT_RUN: canlı test istenmedi (pytest -m live).",
+        "e2e": "NOT_RUN: tarayıcı testi istenmedi (pytest -m e2e).",
+    }
+    for marker, reason in reasons.items():
+        if marker in selected:
+            continue
+        skip = pytest.mark.skip(reason=reason)
+        for item in items:
+            if item.get_closest_marker(marker) is not None:
+                item.add_marker(skip)
 
 
 # Clearly fake values used to prove that secrets never leak.

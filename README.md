@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti, değiştirilemeyen rapor arşivi (deterministik veri, kaynakları doğrulanan anlatı, Markdown dışa aktarma) bulunur. Web arayüzü henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti, değiştirilemeyen rapor arşivi (deterministik veri, kaynakları doğrulanan anlatı, Markdown dışa aktarma) ve web arayüzünün iskeleti (menü, ortak durum bileşenleri, API istemcisi, servis durumu) bulunur. Repository, analiz, sohbet ve rapor ekranları henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -217,6 +217,19 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Önceki değer 0 ise yüzde `null` döner (arayüzde N/A). Açık PR/issue sayıları son senkronizasyonun durumu olduğu için karşılaştırılmaz.
 - Önceki dönem senkronize edilen pencereden önce başlıyorsa `data_partial: true` ve `previous_period_outside_sync_window` notu döner. Pencere 90 gün olduğundan varsayılan 90 günlük dönemde bu not her zaman görünür; güvenilir karşılaştırma için 45 gün veya daha kısa dönem seçilmelidir.
 - Örnek yanıtlar: `tests/fixtures/api/timeline/` ve `tests/fixtures/api/compare/`.
+
+**Web arayüzü (`app/web/`):**
+
+- `http://127.0.0.1:8001/` tek bir HTML sayfasıdır. Ekranlar `/static/js` altındaki düz JavaScript modülleridir; derleme adımı yoktur. Sayfalar `#/repos/7/timeline` gibi adreslerle açılır. Sayfa yalnız aynı adresteki `/api` ile konuşur; tarayıcıda anahtar ya da token bulunmaz.
+- **Güvenlik:**
+  - GitHub, model ve kullanıcı metinleri her zaman düz metin olarak eklenir; `innerHTML` kullanılmaz.
+  - Bağlantılar yalnız uygulama içi adresler, `/api` indirmeleri ve doğrulanmış `https://github.com/...` kayıtlarıdır.
+  - Her yanıtta Content Security Policy vardır: yalnız kendi dosyaları, satır içi betik/stil yok, çerçeveleme yok. Ek başlıklar: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`.
+- **Durumlar:** Yükleniyor, boş, hata (kodu Türkçe açıklamaya çevrilir; mümkünse "Tekrar dene"), kısmi ve eski veri, hız limiti (`Retry-After` süresiyle) gibi durumlar ortak bileşenlerle gösterilir ve renk dışında yazıyla da belirtilir.
+- **Erişilebilirlik:** Klavyeyle gezinme ve içeriğe geç bağlantısı vardır. Dar ekranda menü yatay kaydırılır; karanlık tema ve azaltılmış hareket desteklenir.
+- **Testler:**
+  - JavaScript modülleri: `node --test tests/js/` (Node.js gerekir; `pytest` da Node varsa bunu çalıştırır).
+  - Gerçek tarayıcı denemesi isteğe bağlıdır: `python -m pytest -m e2e tests/e2e`. Kurulu Chrome ya da Edge'i başsız çalıştırır; başka bir tarayıcı `GITPULSE_E2E_BROWSER` ile verilebilir.
 
 **Rapor API'si (`app/api/reports.py`):**
 
