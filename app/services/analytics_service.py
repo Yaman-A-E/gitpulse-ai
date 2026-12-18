@@ -112,15 +112,20 @@ class AnalyticsService:
         interval: Interval,
     ) -> OverviewResponse:
         period = self.period(date_from, date_to)
-        start, end = period.start_utc, period.end_utc
         with guarded_session(self._database) as session:
-            coverage, _ = self._usable_data(session, repository_id)
+            return self.overview_in(session, repository_id, period, interval)
 
-            commits = analytics_store.commit_count(session, repository_id, start, end)
-            per_day = analytics_store.commits_per_day(session, repository_id, start, end)
-            merged = analytics_store.merged_pull_requests(session, repository_id, start, end)
-            closed_issues = analytics_store.closed_issue_count(session, repository_id, start, end)
-            open_prs, open_issues = analytics_store.open_counts_current(session, repository_id)
+    def overview_in(
+        self, session: Session, repository_id: int, period: Period, interval: Interval
+    ) -> OverviewResponse:
+        """The overview inside a caller's transaction (reports read one consistent state)."""
+        start, end = period.start_utc, period.end_utc
+        coverage, _ = self._usable_data(session, repository_id)
+        commits = analytics_store.commit_count(session, repository_id, start, end)
+        per_day = analytics_store.commits_per_day(session, repository_id, start, end)
+        merged = analytics_store.merged_pull_requests(session, repository_id, start, end)
+        closed_issues = analytics_store.closed_issue_count(session, repository_id, start, end)
+        open_prs, open_issues = analytics_store.open_counts_current(session, repository_id)
 
         merge_time = mean_merge_time(merged)
         return OverviewResponse(

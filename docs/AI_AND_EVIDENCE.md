@@ -426,6 +426,8 @@ Bu array kullanıcı mesajında boş, assistant mesajında yalnız doğrulanmı�
 }
 ```
 
+Uygulamadaki `report-metrics-v1` snapshot'ı bu örneğin alanlarını aynen taşır ve şunlarla genişler: `repository` (`id`, `full_name`), `metrics` içinde overview'un bütün alanları (güncel açık PR/issue sayıları ve ortalama merge süresi dahil; örnek yoksa `null`), `activity` (31 güne kadar günlük, üstünde haftalık commit serisi), `comparison` (önceki eşit dönem, kendi `data_partial` bayrağı ve `compare` metrikleri; önceki değer 0 ise yüzde `null`), `signals_evaluated_at` (veri kesim anı) ve `coverage` içinde ortak `DataCoverage` nesnesinin tamamı. `notes`, overview, sinyal ve karşılaştırma notlarının sırasıyla tekilleştirilmiş birleşimidir. Bütün parçalar tek bir salt-okunur `REPEATABLE READ` işleminde okunur; arada biten bir senkronizasyon rapora karışmaz.
+
 `signals_json`: `API_CONTRACT.md` §5.3'teki kural sinyallerinin **o anki** listesi.  
 `sources_json`: `[ {"evidence_id":"pr:12", "type":"pull_request", "html_url":"https://github.com/example/project/pull/12"} ]`, yalnız backend onaylı kaynaklar.
 

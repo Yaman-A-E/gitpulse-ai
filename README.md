@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) ve kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti bulunur. Raporlar ve web arayüzü henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti ve raporların deterministik veri temeli bulunur. Rapor uç noktaları ve web arayüzü henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -217,6 +217,13 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Önceki değer 0 ise yüzde `null` döner (arayüzde N/A). Açık PR/issue sayıları son senkronizasyonun durumu olduğu için karşılaştırılmaz.
 - Önceki dönem senkronize edilen pencereden önce başlıyorsa `data_partial: true` ve `previous_period_outside_sync_window` notu döner. Pencere 90 gün olduğundan varsayılan 90 günlük dönemde bu not her zaman görünür; güvenilir karşılaştırma için 45 gün veya daha kısa dönem seçilmelidir.
 - Örnek yanıtlar: `tests/fixtures/api/timeline/` ve `tests/fixtures/api/compare/`.
+
+**Rapor verisi (`app/services/report_service.py`, iç servis):**
+
+- Raporun sayısal temeli dil modelinden bağımsızdır: dönem overview ile aynı kurallarla doğrulanır; özet metrikler, sağlık sinyalleri ve önceki eşit dönemle karşılaştırma mevcut analiz servislerinden alınır, yeniden hesaplanmaz.
+- Bütün parçalar tek bir salt-okunur `REPEATABLE READ` veritabanı işleminde okunur. Rapor hazırlanırken başka bir senkronizasyon biterse rapora karışmaz; bütün değerler aynı veri kesim anına (`data_cutoff_at`) aittir. Kesim anı yoksa rapor temeli oluşmaz (`409 NO_SYNC_DATA`).
+- Snapshot (`report-metrics-v1`): repo, dönem, metrikler, aktivite serisi (31 güne kadar günlük, üstünde haftalık), karşılaştırma (kendi `data_partial` bayrağıyla), sinyallerin değerlendirildiği an ve kapsam bilgisi. Rapor `is_partial` değeri dönemin kapsamından gelir; sinyal ve karşılaştırma notları korunur.
+- Sinyallerin işaret ettiği GitHub kayıtları kaynak listesine girer; kimlik ve bağlantı repoya göre yeniden doğrulanır, doğrulanamayan kayıt eklenmez. Paydası sıfır olan değerler (`null`) sıfır gibi gösterilmez.
 
 **Sohbet API'si (`app/api/chat.py`):**
 
