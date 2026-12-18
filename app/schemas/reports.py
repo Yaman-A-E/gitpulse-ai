@@ -8,12 +8,14 @@ as ``ReportSource`` (backend-verified GitHub URLs only).
 
 from __future__ import annotations
 
-from typing import Final, Literal
+import datetime as dt
+import re
+from typing import Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.analytics import ActivityBucket, MetricChangeView, OverviewMetrics, PeriodView
-from app.schemas.common import DataCoverage, UtcDateTime
+from app.schemas.common import DataCoverage, Pagination, UtcDateTime
 
 REPORT_METRICS_SCHEMA: Final = "report-metrics-v1"
 
@@ -69,3 +71,75 @@ class ReportSource(BaseModel):
     evidence_id: str
     type: EvidenceTypeName
     html_url: str
+
+
+# ---------------------------------------------------------------- API (WP-22)
+
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+ReportStatusName = Literal["ready", "partial_without_narrative", "failed"]
+
+
+class ReportCreateRequest(BaseModel):
+    """``POST /api/repositories/{id}/reports``: both dates or none (default 90 days)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    date_from: str | None = None
+    date_to: str | None = None
+
+    @field_validator("date_from", "date_to")
+    @classmethod
+    def _day(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not _DAY.fullmatch(value):
+            raise ValueError("dates must be YYYY-MM-DD")
+        dt.date.fromisoformat(value)  # impossible days (2026-02-30) raise ValueError
+        return value
+
+
+class ReportView(BaseModel):
+    """A stored report exactly as saved (API_CONTRACT §7.1, §7.3).
+
+    ``metrics``, ``signals`` and ``sources`` are the stored ``metrics_json``,
+    ``signals_json`` and ``sources_json`` snapshots; ``notes`` are the coverage notes and
+    the report notes kept in ``metrics_json``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    repository_id: int
+    status: ReportStatusName
+    period: PeriodView
+    generated_at: UtcDateTime
+    data_cutoff_at: UtcDateTime
+    is_partial: bool
+    model_id: str | None
+    prompt_version: str | None
+    metrics: dict[str, Any]
+    signals: list[dict[str, Any]]
+    narrative: str | None
+    sources: list[dict[str, Any]]
+    notes: list[str]
+    immutable: Literal[True] = True
+
+
+class ReportListItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: int
+    status: ReportStatusName
+    period: PeriodView
+    generated_at: UtcDateTime
+    data_cutoff_at: UtcDateTime
+    is_partial: bool
+    summary: str | None
+
+
+class ReportListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    repository_id: int
+    items: list[ReportListItem]
+    pagination: Pagination
