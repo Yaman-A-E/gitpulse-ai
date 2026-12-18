@@ -18,6 +18,11 @@ records selected here, and may only cite them:
 6. **Optional diff** - for at most ``GITPULSE_MAX_DIFF_COMMITS`` selected commits, read
    from GitHub on request; binary, oversized and over-budget patches are skipped.
 
+Reports (WP-21) use :meth:`EvidenceService.report_evidence_in`: no question, only records
+with a real event inside the period (merged/closed/opened pull requests, closed/opened
+issues, commits), merged pull requests and closed issues first, read inside the report's
+own transaction together with the known relations between the selected records.
+
 Texts of commits, pull requests and issues are untrusted data. Nothing in them changes
 the repository, the period, the budget or what is selected; they are only matched and
 shown as plain text.
@@ -30,10 +35,11 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Literal
 
+from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.db.models import CommitRow, IssueRow, PullRequestRow, RepositoryRow
-from app.db.repositories import evidence_store, repository_store
+from app.db.repositories import evidence_store, repository_store, timeline_store
 from app.db.repositories.evidence_store import MAX_CANDIDATES_PER_TYPE
 from app.db.session import Database
 from app.domain.entities import DomainError
@@ -128,7 +134,7 @@ class EvidencePackage:
     period: Period
     coverage: DataCoverage
     items: tuple[EvidenceItem, ...]
-    mode: Literal["search", "recent"]
+    mode: Literal["search", "recent", "report"]
     total_chars: int
     diffs: tuple[CommitDiff, ...] = ()
     notes: tuple[str, ...] = ()
@@ -155,6 +161,30 @@ class EvidencePackage:
                 seen.add(evidence_id)
                 found.append(item)
         return found
+
+
+ReportEvent = Literal["merged", "closed_unmerged", "closed", "opened", "committed"]
+REPORT_EVENT_ORDER: dict[ReportEvent, int] = {
+    "merged": 0, "closed": 1, "closed_unmerged": 2, "opened": 3, "committed": 4,
+}  # fmt: skip
+EMPTY_PLAN = QueryPlan(terms=(), numbers=frozenset(), sha_prefixes=())
+
+
+@dataclass(frozen=True)
+class EvidenceRelation:
+    """A stored relation between two selected records (never inferred from text here)."""
+
+    source_id: str
+    target_id: str
+    relation_type: Literal["pr_contains_commit", "issue_pr_reference"]
+    confidence: Literal["verified", "reference_only"]
+
+
+@dataclass(frozen=True)
+class ReportEvidence:
+    package: EvidencePackage
+    events: Mapping[str, ReportEvent]
+    relations: tuple[EvidenceRelation, ...]
 
 
 @dataclass(frozen=True)
@@ -370,6 +400,116 @@ class EvidenceService(AnalyticsService):
                 )
             )
         return items, total, exhausted
+
+    # ------------------------------------------------------------------ reports
+    def report_evidence_in(
+        self, session: Session, repository_id: int, period: Period
+    ) -> ReportEvidence:
+        """Evidence of the period's events for a report, inside the caller's transaction."""
+        start, end = period.start_utc, period.end_utc
+        coverage, _ = self._usable_data(session, repository_id)
+        row = repository_store.get_repository(session, repository_id)
+        assert row is not None  # noqa: S101 - checked by _usable_data in this session
+        repo = _github_repository(row)
+        commits = evidence_store.commits(session, row.id, start, end, EMPTY_PLAN)
+        prs = evidence_store.pull_requests(session, row.id, start, end, EMPTY_PLAN)
+        issues = evidence_store.issues(session, row.id, start, end, EMPTY_PLAN)
+
+        events: dict[str, ReportEvent] = {}
+        for pr in prs:
+            pr_event: ReportEvent | None = (
+                "merged" if _in(period, pr.merged_at)
+                else "closed_unmerged" if _in(period, pr.closed_at)
+                else "opened" if _in(period, pr.created_at)
+                else None
+            )  # fmt: skip
+            if pr_event is not None:
+                events[f"pr:{pr.number}"] = pr_event
+        for issue in issues:
+            issue_event: ReportEvent | None = (
+                "closed" if _in(period, issue.closed_at)
+                else "opened" if _in(period, issue.created_at)
+                else None
+            )  # fmt: skip
+            if issue_event is not None:
+                events[f"issue:{issue.number}"] = issue_event
+        for commit in commits:
+            events[str(EvidenceId.for_commit(commit.sha))] = "committed"
+
+        notes: list[str] = []
+        if max(len(commits), len(prs), len(issues)) >= MAX_CANDIDATES_PER_TYPE:
+            notes.append("evidence_candidate_limit_reached")
+        ranked, rejected = self._rank(
+            repo,
+            period,
+            EMPTY_PLAN,
+            commits,
+            [pr for pr in prs if f"pr:{pr.number}" in events],
+            [issue for issue in issues if f"issue:{issue.number}" in events],
+        )
+        if rejected:
+            notes.append("evidence_url_rejected")
+        ranked.sort(
+            key=lambda r: (
+                REPORT_EVENT_ORDER[events[str(r.evidence_id)]],
+                -r.candidate.event_at.timestamp(),
+                _TYPE_ORDER[r.evidence_id.type],
+                r.evidence_id.number or 0,
+                r.evidence_id.key,
+            )
+        )
+        items, total, exhausted = self._fit(repository_id, ranked, self._limits.max_total_chars)
+        if exhausted:
+            notes.append("evidence_budget_reached")
+        package = EvidencePackage(
+            repository_id=repository_id,
+            period=period,
+            coverage=coverage_for_period(coverage, period),
+            items=tuple(items),
+            mode="report",
+            total_chars=total,
+            notes=tuple(notes),
+            repository_full_name=repo.full_name,
+            _by_id={str(item.evidence_id): item for item in items},
+        )
+        selected = {str(item.evidence_id) for item in items}
+        return ReportEvidence(
+            package=package,
+            events={key: value for key, value in events.items() if key in selected},
+            relations=tuple(self._relations(session, repository_id, items, selected)),
+        )
+
+    @staticmethod
+    def _relations(
+        session: Session, repository_id: int, items: list[EvidenceItem], selected: set[str]
+    ) -> list[EvidenceRelation]:
+        def numbers(kind: EvidenceType) -> set[int]:
+            return {n for i in items if i.type is kind and (n := i.evidence_id.number) is not None}
+
+        pr_numbers = numbers(EvidenceType.PULL_REQUEST)
+        issue_numbers = numbers(EvidenceType.ISSUE)
+        shas = {i.evidence_id.key for i in items if i.type is EvidenceType.COMMIT}
+        relations: list[EvidenceRelation] = []
+        for number, sha in sorted(
+            timeline_store.pr_commit_links(session, repository_id, pr_numbers, shas)
+        ):
+            pr_id, commit_id = f"pr:{number}", f"commit:{sha}"
+            if pr_id in selected and commit_id in selected:
+                relations.append(
+                    EvidenceRelation(pr_id, commit_id, "pr_contains_commit", "verified")
+                )
+        for issue, pr, source_kind in sorted(
+            timeline_store.issue_pr_links(session, repository_id, issue_numbers, pr_numbers)
+        ):
+            issue_id, pr_id = f"issue:{issue}", f"pr:{pr}"
+            if issue_id in selected and pr_id in selected:
+                confidence: Literal["verified", "reference_only"] = (
+                    "verified" if source_kind == "verified_reference" else "reference_only"
+                )
+                relations.append(
+                    EvidenceRelation(issue_id, pr_id, "issue_pr_reference", confidence)
+                )
+        return list(dict.fromkeys(relations))
 
     # ------------------------------------------------------------------ diffs
     async def _with_diffs(

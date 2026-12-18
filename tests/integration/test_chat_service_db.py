@@ -59,9 +59,16 @@ class FakeLLM:
         self.calls: list[dict[str, Any]] = []
 
     async def generate_structured(
-        self, *, prompt_version: str, payload: dict[str, Any], output: type[Any]
+        self,
+        *,
+        prompt_version: str,
+        payload: dict[str, Any],
+        output: type[Any],
+        max_output_tokens: int | None = None,
     ) -> StructuredResult[Any]:
-        self.calls.append({"prompt_version": prompt_version, "payload": payload})
+        self.calls.append(
+            {"prompt_version": prompt_version, "payload": payload, "max_output": max_output_tokens}
+        )
         if isinstance(self.answer, Exception):
             raise self.answer
         return StructuredResult(

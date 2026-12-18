@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti ve raporların deterministik veri temeli bulunur. Rapor uç noktaları ve web arayüzü henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti, raporların deterministik veri temeli ve kaynakları doğrulanan rapor anlatısı bulunur. Rapor uç noktaları ve web arayüzü henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -225,6 +225,22 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Snapshot (`report-metrics-v1`): repo, dönem, metrikler, aktivite serisi (31 güne kadar günlük, üstünde haftalık), karşılaştırma (kendi `data_partial` bayrağıyla), sinyallerin değerlendirildiği an ve kapsam bilgisi. Rapor `is_partial` değeri dönemin kapsamından gelir; sinyal ve karşılaştırma notları korunur.
 - Sinyallerin işaret ettiği GitHub kayıtları kaynak listesine girer; kimlik ve bağlantı repoya göre yeniden doğrulanır, doğrulanamayan kayıt eklenmez. Paydası sıfır olan değerler (`null`) sıfır gibi gösterilmez.
 
+**Rapor anlatısı (`app/services/report_narrative.py`, `app/domain/report_gate.py`; iç servis):**
+
+- Modele hazır hesaplanmış metrikler (`trusted_analytics`), dönemin olayları ve kayıtlı ilişkiler gönderilir. Olaylar yalnız dönem içinde gerçekten olanlardır: merge edilen, merge edilmeden kapanan ya da açılan PR'lar, kapanan ya da açılan issue'lar ve commit'ler (merge ve kapanışlar önce). Yalnız güncellenmiş kayıt olay sayılmaz. Kanıt, rapor sayılarıyla aynı veritabanı işleminde seçilir.
+- Model bölümlü bir anlatı döndürür: özet, önemli değişiklikler, gözlenen sinyaller ve belirsizlikler. Önemli değişiklikler kaynağını `[pr:12]` biçiminde metin içinde gösterir. Çıktı sınırı `GITPULSE_LLM_REPORT_MAX_OUTPUT_TOKENS` (varsayılan 1500) ile belirlenir.
+- Her cümle denetlenir; şu cümleler yayınlanmaz:
+  - gönderilmemiş ya da biçimi bozuk bir kaynak kimliğine atıf yapanlar;
+  - dönemde merge edilmemiş bir PR için "merge edildi" diyenler;
+  - kayıtlı bir ilişki olmadan iki kaydı "kapattı", "çözdü", "bağlı" gibi sözcüklerle birbirine bağlayanlar;
+  - verilen verilerde geçmeyen sayı, tarih, hash ya da numara içerenler.
+
+  Bağlantılar silinir. Kaynağı olmayan önemli değişiklik maddesi çıkarılır. Çıkarılan içerik olursa okuyucuya belirsizlik notu olarak söylenir. Kaynak listesini sunucu oluşturur.
+- Rapor durumu:
+  - Anlatı doğrulanırsa rapor `ready` olur.
+  - Model yapılandırılmamışsa, zaman aşımına uğrarsa, hata verirse ya da çıktısı denetimden geçmezse (özet kalmazsa ya da kanıt varken hiçbir kaynağa atıf yoksa) rapor `partial_without_narrative` olarak işaretlenir. Bu durumda anlatı yoktur, sayılar ve sinyaller korunur, hata kodu snapshot'a yazılır.
+  - Hız limiti farklıdır: rapor oluşturulmaz ve `429` döner; kullanıcı biraz sonra tekrar dener.
+
 **Sohbet API'si (`app/api/chat.py`):**
 
 - `POST /api/repositories/{id}/chat` gövdesi: `question` (boşluklar atıldıktan sonra 3–2.000 karakter), isteğe bağlı `session_id`, `date_from` / `date_to`, `types` (`commit`, `pull_request`, `issue`; tekrarlar tekilleştirilir, boş liste `422`), `include_diff`. Bilinmeyen alan `422`.
@@ -248,7 +264,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Anahtar yoksa AI yapılandırılmamış sayılır (`LLM_NOT_CONFIGURED`); bütün AI dışı ekranlar ve uç noktalar çalışmaya devam eder.
 - Model yanıtı sabit bir JSON şemasıyla istenir (`answer`, `evidence_ids`, `uncertainty_notes`, `insufficient_evidence`) ve ayrıca sunucuda doğrulanır. Kesilmiş, reddedilmiş, JSON olmayan ya da şemaya uymayan yanıt hiçbir zaman başarı sayılmaz (`LLM_BAD_OUTPUT`).
 - Hatalar tiplidir: `LLM_UNAVAILABLE` (anahtar/model reddedildi, servis kapalı), `LLM_UPSTREAM_ERROR`, `RATE_LIMITED` (`Retry-After` ile), `UPSTREAM_TIMEOUT`.
-- Sınırlar: varsayılan olarak aynı anda tek çağrı (`GITPULSE_LLM_CONCURRENCY`); `GITPULSE_LLM_MAX_INPUT_TOKENS` üstündeki istek gönderilmez; dakikalık yumuşak token bütçesi (`GITPULSE_LLM_SOFT_TPM_BUDGET`) aşılırsa beklemeden `RATE_LIMITED` döner; en çok `GITPULSE_AI_MAX_RETRY` (1) yeniden deneme ve yalnız geçici hatalarda.
+- Sınırlar: varsayılan olarak aynı anda tek çağrı (`GITPULSE_LLM_CONCURRENCY`); çıktı sınırı sohbette `GITPULSE_LLM_MAX_OUTPUT_TOKENS` (768), raporda `GITPULSE_LLM_REPORT_MAX_OUTPUT_TOKENS` (1500), ikisi de token bütçesinden ayrılır; `GITPULSE_LLM_MAX_INPUT_TOKENS` üstündeki istek gönderilmez; dakikalık yumuşak token bütçesi (`GITPULSE_LLM_SOFT_TPM_BUDGET`) aşılırsa beklemeden `RATE_LIMITED` döner; en çok `GITPULSE_AI_MAX_RETRY` (1) yeniden deneme ve yalnız geçici hatalarda.
 - Sistem talimatları kodda ve sürümlüdür (`chat-v1`, `report-v1`). Kullanıcı sorusu ve GitHub metinleri talimat değil, ayrı bir JSON veri mesajı olarak gönderilir. Anahtarlar, istem ve yanıt metinleri log'a yazılmaz.
 
 **Kanıt seçimi (`app/services/evidence_service.py`, iç servis; HTTP ucu yoktur):**

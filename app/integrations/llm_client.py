@@ -46,6 +46,7 @@ ModelT = TypeVar("ModelT", bound=BaseModel)
 CHARS_PER_TOKEN = 3  # conservative estimate for mixed Turkish/English/JSON text
 MAX_RETRY_AFTER_SECONDS = 10  # longer waits are answered as RATE_LIMITED instead
 MAX_RESPONSE_BYTES = 256 * 1024
+MAX_OUTPUT_TOKENS_LIMIT = 8192
 TPM_WINDOW_SECONDS = 60.0
 TEMPERATURE = 0
 # Groq's gpt-oss models reason before answering; a low effort keeps the reasoning within
@@ -181,7 +182,12 @@ class LLMClient(Protocol):
     """What application services depend on; no provider SDK type leaks out."""
 
     async def generate_structured(
-        self, *, prompt_version: str, payload: dict[str, Any], output: type[ModelT]
+        self,
+        *,
+        prompt_version: str,
+        payload: dict[str, Any],
+        output: type[ModelT],
+        max_output_tokens: int | None = None,
     ) -> StructuredResult[ModelT]: ...
 
     async def aclose(self) -> None: ...
@@ -327,8 +333,20 @@ class ChatCompletionsClient:
 
     # ------------------------------------------------------------------ public
     async def generate_structured(
-        self, *, prompt_version: str, payload: dict[str, Any], output: type[ModelT]
+        self,
+        *,
+        prompt_version: str,
+        payload: dict[str, Any],
+        output: type[ModelT],
+        max_output_tokens: int | None = None,
     ) -> StructuredResult[ModelT]:
+        """One structured call. ``max_output_tokens`` overrides the default output limit
+        (reports write longer texts); it is booked in the token budget like the default."""
+        output_tokens = self._config.max_output_tokens
+        if max_output_tokens is not None:
+            if not 1 <= max_output_tokens <= MAX_OUTPUT_TOKENS_LIMIT:
+                raise ValueError("max_output_tokens out of range")
+            output_tokens = max_output_tokens
         system_text = SYSTEM_PROMPTS.get(prompt_version)
         if system_text is None:
             raise ValueError(f"unknown prompt version: {prompt_version}")
@@ -338,8 +356,8 @@ class ChatCompletionsClient:
             raise ValueError(
                 "LLM input above GITPULSE_LLM_MAX_INPUT_TOKENS; trim the evidence first"
             )
-        body = self._request_body(system_text, user_text, output)
-        booked = self._budget.reserve(input_tokens + self._config.max_output_tokens)
+        body = self._request_body(system_text, user_text, output, output_tokens)
+        booked = self._budget.reserve(input_tokens + output_tokens)
         try:
             async with asyncio.timeout(self._config.timeout_seconds):
                 await self._slots.acquire()
@@ -367,7 +385,7 @@ class ChatCompletionsClient:
 
     # ------------------------------------------------------------------ request
     def _request_body(
-        self, system_text: str, user_text: str, output: type[BaseModel]
+        self, system_text: str, user_text: str, output: type[BaseModel], output_tokens: int
     ) -> dict[str, Any]:
         body: dict[str, Any] = {
             "model": self._config.model,
@@ -376,7 +394,7 @@ class ChatCompletionsClient:
                 {"role": "user", "content": user_text},
             ],
             "temperature": TEMPERATURE,
-            "max_completion_tokens": self._config.max_output_tokens,
+            "max_completion_tokens": output_tokens,
             "response_format": {
                 "type": "json_schema",
                 "json_schema": {

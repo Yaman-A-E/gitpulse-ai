@@ -158,6 +158,37 @@ def test_groq_request_carries_only_the_groq_key_and_a_strict_schema() -> None:
     assert user["content"].startswith(DATA_PREFIX)  # question travels as data
 
 
+def test_a_call_can_ask_for_a_longer_output_and_books_it_in_the_budget() -> None:
+    without_usage = json.loads(completion().content)
+    del without_usage["usage"]  # the estimate stays booked
+    fake = Fake(httpx2.Response(200, json=without_usage))
+    llm = client(fake, soft_tpm_budget=2200)
+
+    async def run() -> None:
+        try:
+            await llm.generate_structured(
+                prompt_version=REPORT_PROMPT_VERSION, payload=PAYLOAD, output=ChatAnswer,
+                max_output_tokens=1500,
+            )  # fmt: skip
+            # The default 768 no longer fits next to the 1500 just booked (+ input).
+            with pytest.raises(LLMRateLimited):
+                await llm.generate_structured(
+                    prompt_version=CHAT_PROMPT_VERSION, payload=PAYLOAD, output=ChatAnswer
+                )
+            for bad in (0, 10_000):
+                with pytest.raises(ValueError, match="max_output_tokens"):
+                    await llm.generate_structured(
+                        prompt_version=CHAT_PROMPT_VERSION, payload=PAYLOAD, output=ChatAnswer,
+                        max_output_tokens=bad,
+                    )  # fmt: skip
+        finally:
+            await llm.aclose()
+
+    asyncio.run(run())
+    assert fake.body()["max_completion_tokens"] == 1500
+    assert len(fake.requests) == 1
+
+
 def test_openai_only_when_chosen_and_with_its_own_key_and_endpoint() -> None:
     from pydantic import SecretStr
 
