@@ -24,13 +24,20 @@ from tests.support.ephemeral_db import (
 # These modules need the disposable database before anything migrated it: they always run
 # first among the integration tests (independent of file names).
 RUN_FIRST = ("test_db_identity.py", "test_migrations.py")
+# Stored reports can never be deleted (immutable by trigger), so the module that creates
+# them runs after every module that cleans its tables between tests.
+RUN_LAST = ("test_reports_api_db.py",)
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     here = Path(__file__).parent
     slots = [i for i, item in enumerate(items) if item.path.parent == here]
     ours = [items[i] for i in slots]
-    ours.sort(key=lambda item: 0 if item.path.name in RUN_FIRST else 1)  # stable
+    ours.sort(
+        key=lambda item: (
+            0 if item.path.name in RUN_FIRST else 2 if item.path.name in RUN_LAST else 1
+        )
+    )  # stable
     for slot, item in zip(slots, ours, strict=True):
         items[slot] = item
 

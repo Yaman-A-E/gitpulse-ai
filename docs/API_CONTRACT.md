@@ -504,9 +504,14 @@ Query: `page`, `per_page` (mesajlarda **artan** `created_at, id` sırası). Sess
 - `metrics`, `signals`, `sources` DB'de sırasıyla `metrics_json`, `signals_json`, `sources_json` snapshot'larıdır. `notes` metadatası gerekiyorsa ayrı kolon eklemeden bu snapshot'larda açık sürümlü bir `coverage` bölümüyle saklanmalıdır.
 - `status` DB'ye tam olarak `ready`, `partial_without_narrative`, `failed` olarak gider (gereksinim dosyasındaki örnek `success` değil, kanonik DB enum'u esas alınır).
 
+**Uygulama notu:**
+- Yanıttaki `metrics`, saklanan `metrics_json` snapshot'ının tamamıdır (`report-metrics-v1`: `metrics`, `activity`, `comparison`, `coverage`, `ai_failure_code`, `report_notes`; ayrıntı AI_AND_EVIDENCE §9.2). Yukarıdaki örnekte yalnız sayılar gösterilmiştir.
+- `notes`, kapsam notları ile anlatı notlarının birleşimidir.
+- Modelin hız limiti (`429`, `Retry-After`) rapor kaydı oluşturmaz.
+
 ### 7.2 `GET /api/repositories/{id}/reports`
 
-Query: `page`, `per_page`. Yanıt `items` listesi (`id`, `status`, `period`, `generated_at`, `data_cutoff_at`, `is_partial`, kısa özet), ayrıca `pagination`. Sıralama `generated_at DESC, id DESC`. Arşiv listesi LLM çağırmaz ve yeni analiz üretmez.
+Query: `page`, `per_page`. Yanıt `items` listesi (`id`, `status`, `period`, `generated_at`, `data_cutoff_at`, `is_partial`, kısa özet: `summary`, anlatının özet bölümünden en çok 200 karakter, anlatı yoksa `null`), ayrıca `repository_id` ve `pagination`. Sıralama `generated_at DESC, id DESC`. Arşiv listesi LLM çağırmaz ve yeni analiz üretmez.
 
 ### 7.3 `GET /api/reports/{id}`
 

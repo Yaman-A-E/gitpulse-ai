@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti, raporların deterministik veri temeli ve kaynakları doğrulanan rapor anlatısı bulunur. Rapor uç noktaları ve web arayüzü henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti, değiştirilemeyen rapor arşivi (deterministik veri, kaynakları doğrulanan anlatı, Markdown dışa aktarma) bulunur. Web arayüzü henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -217,6 +217,28 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - Önceki değer 0 ise yüzde `null` döner (arayüzde N/A). Açık PR/issue sayıları son senkronizasyonun durumu olduğu için karşılaştırılmaz.
 - Önceki dönem senkronize edilen pencereden önce başlıyorsa `data_partial: true` ve `previous_period_outside_sync_window` notu döner. Pencere 90 gün olduğundan varsayılan 90 günlük dönemde bu not her zaman görünür; güvenilir karşılaştırma için 45 gün veya daha kısa dönem seçilmelidir.
 - Örnek yanıtlar: `tests/fixtures/api/timeline/` ve `tests/fixtures/api/compare/`.
+
+**Rapor API'si (`app/api/reports.py`):**
+
+- `POST /api/repositories/{id}/reports` gövdesi `{"date_from": "YYYY-MM-DD", "date_to": "YYYY-MM-DD"}` olabilir ya da boş bırakılabilir (son 90 gün). Overview ile aynı dönem kuralları geçerlidir; bilinmeyen alan `422` döner.
+- Rapor tek istekte üretilir ve **tek bir INSERT** ile saklanır; yanıt `201` ve `Location: /api/reports/{id}`'dir. Kayıttan önce hata olursa hiçbir şey saklanmaz:
+  - repo yoksa `404`;
+  - kullanılabilir veri yoksa `409 NO_SYNC_DATA`;
+  - modelin hız limiti dolduysa `429` (`Retry-After` ile).
+- Model yoksa ya da anlatı doğrulanamazsa rapor `partial_without_narrative` olarak saklanır ve hata kodu `metrics.ai_failure_code` alanında görünür.
+- Yanıt alanları:
+  - `status`, `period`, `generated_at`, `data_cutoff_at`, `is_partial`, `model_id`, `prompt_version`;
+  - `metrics`: saklanan `report-metrics-v1` snapshot'ının tamamı;
+  - `signals`, `narrative`, `sources`;
+  - `notes`: kapsam ve anlatı notları;
+  - `immutable: true`.
+- `GET /api/repositories/{id}/reports` arşivi en yeniden başlayarak, sayfalı listeler. Her öğede özetin ilk satırları (`summary`) bulunur.
+- `GET /api/reports/{id}` kaydedilmiş raporu birebir döndürür. Sonraki senkronizasyonlar ve değişen PR'lar mevcut raporu değiştirmez; veritabanı da `UPDATE`/`DELETE` işlemlerini reddeder. Bilinmeyen kimlik `404 REPORT_NOT_FOUND` döner.
+- `GET /api/reports/{id}/export.md` `text/markdown; charset=utf-8` olarak indirilir (`gitpulse-report-<id>.md`).
+  - İçerik: kapsam, metrikler, önceki dönemle karşılaştırma, sinyaller, anlatı ve kaynaklar.
+  - Yalnız kayıttan üretilir; model, GitHub ya da analiz çağrısı yapılmaz ve dışa aktarma zamanı eklenmez. Aynı rapor her seferinde bayt bayt aynı dosyayı verir.
+  - Saklanan metin kaçışlanır ve içindeki bağlantılar kaldırılır. `[pr:12]` atıfları yalnız kayıtlı, doğrulanmış kaynak bağlantılarına çevrilir.
+- Arşiv, ayrıntı ve dışa aktarma dil modeli olmadan da çalışır.
 
 **Rapor verisi (`app/services/report_service.py`, iç servis):**
 
@@ -376,7 +398,7 @@ Kaynak sınırları: backend 1 CPU / 512 MB, db 1 CPU / 1 GB; log dosyaları 10 
 
 ## API'ye genel bakış
 
-FastAPI aynı origin'de `/api` altında 17 endpoint sunacak şekilde tanımlanmıştır:
+FastAPI aynı origin'de `/api` altında 17 endpoint sunar (hepsi uygulanmıştır):
 
 - Repository ekleme, listeleme ve ayrıntı: `POST/GET /api/repositories`, `GET /api/repositories/{id}`.
 - Senkronizasyon: `POST /api/repositories/{id}/sync`, `GET /api/sync-runs/{id}`.
