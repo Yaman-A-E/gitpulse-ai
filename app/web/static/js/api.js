@@ -61,6 +61,7 @@ export async function apiRequest(path, options = {}) {
     signal,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     accept = "json",
+    includeStatus = false,
     fetchImpl = globalThis.fetch,
   } = options;
   if (!isApiPath(path)) {
@@ -133,7 +134,7 @@ export async function apiRequest(path, options = {}) {
       retryAfter,
     });
   }
-  return data;
+  return includeStatus ? { status: response.status, data } : data;
 }
 
 export const api = {

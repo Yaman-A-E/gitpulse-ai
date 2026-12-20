@@ -65,7 +65,13 @@ export class FakeElement {
   }
 
   dispatch(event) {
-    for (const handler of this.listeners.get(event) || []) handler({ type: event, target: this });
+    const record = { type: event, target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } };
+    for (const handler of this.listeners.get(event) || []) handler(record);
+    return record;
+  }
+
+  focus() {
+    this.focused = true;
   }
 
   // Depth-first search by tag name (upper case) or a predicate.
@@ -82,6 +88,47 @@ export class FakeElement {
     walk(this);
     return found;
   }
+}
+
+export function installFakeStorage() {
+  const data = new Map();
+  globalThis.sessionStorage = {
+    getItem: (key) => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => data.set(key, String(value)),
+    removeItem: (key) => data.delete(key),
+    clear: () => data.clear(),
+  };
+  return globalThis.sessionStorage;
+}
+
+// Routes "METHOD /path" (query string included) to replies: a body + status, a function,
+// or an array used in order (the last one repeats). Every call is recorded.
+export function installFakeFetch(routes) {
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const method = init.method || "GET";
+    calls.push({ method, url, body: init.body ? JSON.parse(init.body) : undefined });
+    let reply = routes[`${method} ${url}`];
+    if (Array.isArray(reply)) reply = reply.length > 1 ? reply.shift() : reply[0];
+    if (typeof reply === "function") reply = await reply(url, init);
+    if (!reply) throw new TypeError(`unexpected request ${method} ${url}`);
+    const { status = 200, body, headers = {} } = reply;
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      headers: { get: (name) => headers[name] ?? headers[name.toLowerCase()] ?? null },
+      text: async () => (body === undefined ? "" : JSON.stringify(body)),
+    };
+  };
+  return calls;
+}
+
+export async function until(condition, { tries = 200 } = {}) {
+  for (let i = 0; i < tries; i += 1) {
+    if (condition()) return;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  throw new Error("condition not reached");
 }
 
 export function installFakeDocument() {

@@ -26,9 +26,11 @@ export const ROUTES = [
 
 const REPO_PAGE = /^\/repos\/(?:[0-9]+)?/;
 let current = { controller: null, cleanup: null, first: true };
+let activeNav = null;
 let router = null;
 
-function updateNavigation(activeNav) {
+function updateNavigation(nav) {
+  activeNav = nav;
   const selected = getSelectedRepository();
   for (const link of document.querySelectorAll("[data-nav]")) {
     const suffix = link.getAttribute("data-repo-page");
@@ -41,7 +43,7 @@ function updateNavigation(activeNav) {
         link.setAttribute("aria-disabled", "true");
       }
     }
-    if (link.getAttribute("data-nav") === activeNav) link.setAttribute("aria-current", "page");
+    if (link.getAttribute("data-nav") === nav) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
 }
@@ -98,6 +100,7 @@ export function start(win = window) {
   showSelected(getSelectedRepository());
   onSelectedRepositoryChange((repository) => {
     showSelected(repository);
+    updateNavigation(activeNav); // menu links follow the selection at once
   });
   router = new Router(ROUTES, onRoute, win);
   router.start();

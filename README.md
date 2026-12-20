@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti, değiştirilemeyen rapor arşivi (deterministik veri, kaynakları doğrulanan anlatı, Markdown dışa aktarma) ve web arayüzünün iskeleti (menü, ortak durum bileşenleri, API istemcisi, servis durumu) bulunur. Repository, analiz, sohbet ve rapor ekranları henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti, değiştirilemeyen rapor arşivi (deterministik veri, kaynakları doğrulanan anlatı, Markdown dışa aktarma) ve web arayüzünün iskeleti ile repository ekranı (ekleme, liste, seçim, senkronizasyon ve ilerleme) bulunur. Analiz, sohbet ve rapor ekranları henüz yoktur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -227,9 +227,15 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
   - Her yanıtta Content Security Policy vardır: yalnız kendi dosyaları, satır içi betik/stil yok, çerçeveleme yok. Ek başlıklar: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`.
 - **Durumlar:** Yükleniyor, boş, hata (kodu Türkçe açıklamaya çevrilir; mümkünse "Tekrar dene"), kısmi ve eski veri, hız limiti (`Retry-After` süresiyle) gibi durumlar ortak bileşenlerle gösterilir ve renk dışında yazıyla da belirtilir.
 - **Erişilebilirlik:** Klavyeyle gezinme ve içeriğe geç bağlantısı vardır. Dar ekranda menü yatay kaydırılır; karanlık tema ve azaltılmış hareket desteklenir.
+- **Repository ekranı (`#/`):**
+  - **Ekleme:** `owner/repo` ya da GitHub adresiyle repository eklenir. Yeni kayıt "eklendi", var olan "zaten kayıtlıydı" olarak bildirilir; geçersiz adres, bulunamayan/private repo ve GitHub hız limiti açıklanır.
+  - **Liste:** Arama ve sayfalı listede senkronizasyon durumu, kısmi veri, son başarılı senkronizasyon ve GitHub bağlantısı görünür.
+  - **Seçili repository:** Kapsam kutusu (kesim anı, kısmi ve eski veri, eksik bölümler), senkronizasyon düğmesi ve analiz ekranlarına bağlantılar gösterilir.
+  - **Senkronizasyon:** Başlatılınca ilerleme yaklaşık 2 saniyede bir sorulur (bir dakikadan sonra 5 saniye); aşama ve işlenen sayılar gösterilir. Zaten çalışan bir senkronizasyon varsa onun ilerlemesi izlenir. Sonuç `success`, `partial`, `failed` ya da `interrupted` olarak ayrı ayrı açıklanır; kısmi sonuç başarılı gibi gösterilmez.
 - **Testler:**
   - JavaScript modülleri: `node --test tests/js/` (Node.js gerekir; `pytest` da Node varsa bunu çalıştırır).
   - Gerçek tarayıcı denemesi isteğe bağlıdır: `python -m pytest -m e2e tests/e2e`. Kurulu Chrome ya da Edge'i başsız çalıştırır; başka bir tarayıcı `GITPULSE_E2E_BROWSER` ile verilebilir.
+  - Veritabanlı akış (yazma, tıklama, 390 piksel telefon görünümü; sahte GitHub ile) için `--gitpulse-db` eklenir.
 
 **Rapor API'si (`app/api/reports.py`):**
 
