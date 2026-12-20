@@ -11,14 +11,17 @@ import { Router } from "./router.js";
 import { getSelectedRepository, onSelectedRepositoryChange, setSelectedRepository } from "./state.js";
 import { homePage } from "./pages/home.js";
 import { overviewPage } from "./pages/overview.js";
+import { timelinePage } from "./pages/timeline.js";
+import { healthPage } from "./pages/health.js";
+import { comparePage } from "./pages/compare.js";
 import { noRepositoryPage, notFoundPage, notReadyPage } from "./pages/unavailable.js";
 
 export const ROUTES = [
   { pattern: "/", nav: "home", page: homePage },
   { pattern: "/repos/:id", nav: "overview", page: overviewPage },
-  { pattern: "/repos/:id/timeline", nav: "timeline", page: notReadyPage("Zaman çizelgesi") },
-  { pattern: "/repos/:id/health", nav: "health", page: notReadyPage("Sağlık sinyalleri") },
-  { pattern: "/repos/:id/compare", nav: "compare", page: notReadyPage("Karşılaştırma") },
+  { pattern: "/repos/:id/timeline", nav: "timeline", page: timelinePage },
+  { pattern: "/repos/:id/health", nav: "health", page: healthPage },
+  { pattern: "/repos/:id/compare", nav: "compare", page: comparePage },
   { pattern: "/repos/:id/chat", nav: "chat", page: notReadyPage("AI asistan") },
   { pattern: "/repos/:id/chat/:sessionId", nav: "chat", page: notReadyPage("AI asistan") },
   { pattern: "/repos/:id/reports", nav: "reports", page: notReadyPage("Raporlar") },

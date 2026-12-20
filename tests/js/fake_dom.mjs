@@ -19,6 +19,15 @@ export class FakeElement {
     this.parentNode = null;
   }
 
+  // Like a browser input: the value property starts as the value attribute.
+  get value() {
+    return this._value ?? this.getAttribute("value") ?? "";
+  }
+
+  set value(next) {
+    this._value = String(next);
+  }
+
   get firstChild() {
     return this.childNodes[0] || null;
   }
