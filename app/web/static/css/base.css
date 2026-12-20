@@ -362,6 +362,17 @@ tr:last-child td { border-bottom: none; }
 .chart-data summary { cursor: pointer; color: var(--accent); }
 .chart-data .table-wrap { margin-top: 8px; max-height: 320px; overflow-y: auto; }
 
+/* ---------------------------------------------------------------- timeline, health, compare */
+.timeline > li.event { padding: 12px 0; }
+.event__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 0.9rem; margin: 0; }
+.event__title { margin: 4px 0; font-weight: 600; }
+.event__summary { margin: 0; white-space: pre-line; }
+.relations { margin: 6px 0 0; padding-left: 18px; font-size: 0.9rem; }
+.relations li { margin: 2px 0; }
+.signals > li.signal { padding: 12px 0; }
+.signal__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 4px; }
+caption { text-align: left; }
+
 @media (max-width: 600px) {
   h1 { font-size: 1.35rem; }
   .page { padding: 16px 12px 24px; }
