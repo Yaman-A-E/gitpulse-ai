@@ -14,7 +14,9 @@ import { overviewPage } from "./pages/overview.js";
 import { timelinePage } from "./pages/timeline.js";
 import { healthPage } from "./pages/health.js";
 import { comparePage } from "./pages/compare.js";
-import { noRepositoryPage, notFoundPage, notReadyPage } from "./pages/unavailable.js";
+import { chatPage } from "./pages/chat.js";
+import { reportPage, reportsPage } from "./pages/reports.js";
+import { noRepositoryPage, notFoundPage } from "./pages/unavailable.js";
 
 export const ROUTES = [
   { pattern: "/", nav: "home", page: homePage },
@@ -22,10 +24,10 @@ export const ROUTES = [
   { pattern: "/repos/:id/timeline", nav: "timeline", page: timelinePage },
   { pattern: "/repos/:id/health", nav: "health", page: healthPage },
   { pattern: "/repos/:id/compare", nav: "compare", page: comparePage },
-  { pattern: "/repos/:id/chat", nav: "chat", page: notReadyPage("AI asistan") },
-  { pattern: "/repos/:id/chat/:sessionId", nav: "chat", page: notReadyPage("AI asistan") },
-  { pattern: "/repos/:id/reports", nav: "reports", page: notReadyPage("Raporlar") },
-  { pattern: "/reports/:reportId", nav: "reports", page: notReadyPage("Rapor") },
+  { pattern: "/repos/:id/chat", nav: "chat", page: chatPage },
+  { pattern: "/repos/:id/chat/:sessionId", nav: "chat", page: chatPage },
+  { pattern: "/repos/:id/reports", nav: "reports", page: reportsPage },
+  { pattern: "/reports/:reportId", nav: "reports", page: reportPage },
 ];
 
 const REPO_PAGE = /^\/repos\/(?:[0-9]+)?/;

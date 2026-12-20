@@ -1,4 +1,4 @@
-// Fallback pages (WP-23): unknown address and screens that are not part of this version yet.
+// Fallback pages (WP-23): unknown address and repository screens without a selection.
 
 import { el, replaceChildren } from "../dom.js";
 import { emptyState } from "../components.js";
@@ -10,16 +10,6 @@ export const notFoundPage = {
       el("a", { href: "#/", class: "button" }, "Repository listesine dön")));
   },
 };
-
-export function notReadyPage(title) {
-  return {
-    title,
-    render(container) {
-      replaceChildren(container, emptyState(title, "Bu ekran henüz hazır değil.",
-        el("a", { href: "#/", class: "button" }, "Repository listesine dön")));
-    },
-  };
-}
 
 export const noRepositoryPage = {
   title: "Repository seçin",

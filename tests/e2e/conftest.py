@@ -19,6 +19,7 @@ from alembic.config import Config
 
 from app.core.config import Settings, load_settings
 from app.db.session import Database
+from app.integrations.llm_client import LLMUsage, StructuredResult
 from app.main import create_app
 from tests.conftest import REPO_ROOT, SettingsFactory
 from tests.e2e.browser import find_browser, serve
@@ -36,6 +37,36 @@ from tests.support.fake_github import (
 )
 
 BROWSER = find_browser()
+CHAT_ANSWER = {
+    "answer": "Bu pull request hâlâ açık.", "evidence_ids": ["pr:5"],
+    "uncertainty_notes": ["Açık kalma nedeni kayıtlarda yok."], "insufficient_evidence": False,
+}  # fmt: skip
+REPORT_ANSWER = {
+    "summary": "Dönemde 2 commit var.", "highlights": ["Yeni bir PR açıldı [pr:5]."],
+    "signals_commentary": "", "uncertainty_notes": [], "evidence_ids": ["pr:5"],
+    "insufficient_evidence": False,
+}  # fmt: skip
+
+
+class FakeModel:
+    """Stands in for the language model: a fixed, valid answer per prompt version."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    async def generate_structured(
+        self, *, prompt_version: str, payload: dict[str, Any], output: type[Any],
+        max_output_tokens: int | None = None,
+    ) -> StructuredResult[Any]:  # fmt: skip
+        self.calls.append(prompt_version)
+        answer = CHAT_ANSWER if prompt_version == "chat-v1" else REPORT_ANSWER
+        return StructuredResult(output.model_validate(answer), "e2e-fake-model", prompt_version,
+                                LLMUsage(1, 1, 2))  # fmt: skip
+
+    async def aclose(self) -> None:
+        return None
+
+
 GITHUB_BASE = "/repos/octo-org/hello-world"
 HOSTILE_TITLE = '<img src=x onerror="document.title=1">'
 
@@ -75,7 +106,7 @@ def site(ephemeral_db: EphemeralDatabase, make_settings_module: SettingsFactory)
     command.upgrade(cfg, "head")
     database = Database.connect_to(ephemeral_db.target)
     app = create_app(settings=make_settings_module(), database=database,
-                     github_client=make_client(fake_github()))  # fmt: skip
+                     github_client=make_client(fake_github()), llm_client=FakeModel())  # fmt: skip
     try:
         with serve(app) as url:
             yield url
