@@ -8,6 +8,7 @@ is installed and reported as NOT_RUN otherwise.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ pytestmark = pytest.mark.api
 
 WEB = REPO_ROOT / "app" / "web"
 JS_FILES = sorted((WEB / "static" / "js").rglob("*.js"))
+CHARTJS_SHA256 = "aa7281a46b2bee72d57d87f710ff7d4e085b6c44681b0eb79556dd2513c96ea8"
 FORBIDDEN_SINKS = (
     r"\.innerHTML\b", r"\.outerHTML\b", r"insertAdjacentHTML", r"document\.write", r"\beval\s*\(",
     r"new\s+Function\b", r"setTimeout\s*\(\s*['\"`]", r"setInterval\s*\(\s*['\"`]",
@@ -56,7 +58,10 @@ def test_index_is_the_same_origin_shell_with_navigation(make_client: ClientFacto
     assert response.headers["content-type"] == "text/html; charset=utf-8"
     shell = _shell(response.text)
     scripts = [attrs for tag, attrs in shell.tags if tag == "script"]
-    assert scripts == [{"type": "module", "src": "/static/js/app.js"}]
+    assert scripts == [
+        {"defer": None, "src": "/static/vendor/chartjs/chart.umd.min.js"},
+        {"type": "module", "src": "/static/js/app.js"},
+    ]
     assert not shell.inline_script
     nav = [attrs["data-nav"] for tag, attrs in shell.tags if tag == "a" and "data-nav" in attrs]
     assert nav == ["home", "overview", "timeline", "health", "compare", "chat", "reports"]
@@ -107,6 +112,18 @@ def test_javascript_never_turns_text_into_markup_or_code(path: Path) -> None:
         assert re.search(pattern, source) is None, f"{path.name}: {pattern}"
     assert "fetch(" not in source or path.name == "api.js"  # one place talks to the server
     assert re.search(r"https?://", source.replace("https://github.com", "")) is None, path.name
+
+
+def test_vendored_chartjs_is_the_pinned_unchanged_release(make_client: ClientFactory) -> None:
+    vendor = WEB / "static" / "vendor" / "chartjs"
+    data = (vendor / "chart.umd.min.js").read_bytes()
+    assert hashlib.sha256(data).hexdigest() == CHARTJS_SHA256
+    assert data.startswith(b"/*!\n * Chart.js v4.6.3\n")
+    assert "MIT" in (vendor / "LICENSE.md").read_text(encoding="utf-8")
+    assert CHARTJS_SHA256 in (vendor / "SOURCE.md").read_text(encoding="utf-8")
+    response = make_client().get("/static/vendor/chartjs/chart.umd.min.js")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/javascript")
 
 
 def test_stylesheet_has_no_remote_resources() -> None:

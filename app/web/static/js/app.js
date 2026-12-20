@@ -10,11 +10,12 @@ import { errorPanel, loading } from "./components.js";
 import { Router } from "./router.js";
 import { getSelectedRepository, onSelectedRepositoryChange, setSelectedRepository } from "./state.js";
 import { homePage } from "./pages/home.js";
+import { overviewPage } from "./pages/overview.js";
 import { noRepositoryPage, notFoundPage, notReadyPage } from "./pages/unavailable.js";
 
 export const ROUTES = [
   { pattern: "/", nav: "home", page: homePage },
-  { pattern: "/repos/:id", nav: "overview", page: notReadyPage("Genel bakış") },
+  { pattern: "/repos/:id", nav: "overview", page: overviewPage },
   { pattern: "/repos/:id/timeline", nav: "timeline", page: notReadyPage("Zaman çizelgesi") },
   { pattern: "/repos/:id/health", nav: "health", page: notReadyPage("Sağlık sinyalleri") },
   { pattern: "/repos/:id/compare", nav: "compare", page: notReadyPage("Karşılaştırma") },
