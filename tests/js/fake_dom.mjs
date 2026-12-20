@@ -28,6 +28,14 @@ export class FakeElement {
     this._value = String(next);
   }
 
+  get checked() {
+    return this._checked ?? this.hasAttribute("checked");
+  }
+
+  set checked(next) {
+    this._checked = Boolean(next);
+  }
+
   get firstChild() {
     return this.childNodes[0] || null;
   }

@@ -373,6 +373,37 @@ tr:last-child td { border-bottom: none; }
 .signal__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 4px; }
 caption { text-align: left; }
 
+/* ---------------------------------------------------------------- chat and reports */
+.chat-layout { display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: var(--gap); align-items: start; }
+.sessions .list > li { padding: 8px 0; }
+.sessions .list > li.is-selected { box-shadow: inset 3px 0 0 var(--accent); padding-left: 8px; }
+.sessions .muted { margin: 2px 0 0; font-size: 0.85rem; }
+.thread { list-style: none; margin: 0 0 var(--gap); padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.message { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; background: var(--card); }
+.message--user { border-left: 4px solid var(--muted); }
+.message--assistant { border-left: 4px solid var(--accent); }
+.message--hint { border: none; padding: 0; background: none; }
+.message__who { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 4px; }
+.message__text { white-space: pre-line; margin: 0; }
+.message__model { margin: 8px 0 0; font-size: 0.85rem; }
+.sources, .uncertainty { margin-top: 10px; }
+.sources h4, .uncertainty h4 { font-size: 0.9rem; margin: 0 0 4px; }
+.sources ul, .uncertainty ul { margin: 0; padding-left: 18px; }
+.chat-form textarea { resize: vertical; }
+.chat-form details { margin: 8px 0; }
+.checks { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; margin: 8px 0; }
+.check { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; margin-right: 12px; }
+.check input { width: auto; min-height: 0; }
+.chat-status:empty { display: none; }
+.chat-status { margin-top: 12px; }
+.report-row__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
+.narrative h3 { margin-top: 12px; }
+.narrative ul { padding-left: 20px; }
+
+@media (max-width: 800px) {
+  .chat-layout { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 600px) {
   h1 { font-size: 1.35rem; }
   .page { padding: 16px 12px 24px; }

@@ -126,7 +126,7 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 
 ### Geliştirici ortamı (mevcut aşama)
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti, değiştirilemeyen rapor arşivi (deterministik veri, kaynakları doğrulanan anlatı, Markdown dışa aktarma) ve web arayüzünün iskeleti, repository ekranı (ekleme, liste, seçim, senkronizasyon ve ilerleme) grafikli genel bakış, zaman çizelgesi ve ilişkiler, sağlık sinyalleri ve dönem karşılaştırması ekranları bulunur. Sohbet ve rapor ekranları henüz yoktur.
+Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti, değiştirilemeyen rapor arşivi (deterministik veri, kaynakları doğrulanan anlatı, Markdown dışa aktarma) ve web arayüzünün iskeleti, repository ekranı (ekleme, liste, seçim, senkronizasyon ve ilerleme) grafikli genel bakış, zaman çizelgesi ve ilişkiler, sağlık sinyalleri, dönem karşılaştırması, AI asistan ve rapor ekranları bulunur.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -248,6 +248,15 @@ Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker c
 - **Karşılaştırma (`#/repos/{id}/compare`):**
   - İki dönemin değerleri, fark ve yüzde değişim gösterilir. Önceki değer 0 ise yüzde `N/A` olur (`0 %` değil) ve nedeni yazılır.
   - Önceki dönem tam senkronize değilse "güvenilir değil" uyarısı çıkar.
+- **AI asistan (`#/repos/{id}/chat`, `#/repos/{id}/chat/{oturum}`):**
+  - Soru (3–2.000 karakter) ve isteğe bağlı kapsam (dönem, kayıt türleri, diff) seçilir. Soru sorulmadan önce, kayıtların ve sorunun haricî dil modeli sağlayıcısına gönderileceği yazılır.
+  - Cevap türleri renk dışında yazıyla da ayrılır: "Kaynaklı cevap", "Kanıt yetersiz" ve model hatası. Kaynaklar (başlık, tarih, GitHub bağlantısı) ve belirsizlik notları gösterilir.
+  - Hız limitinde `Retry-After` süresi gösterilir; model hata verse de soru görünür kalır.
+  - Oturumlar repository bazında listelenir ve yeniden açılır; kaynaklar kayıttaki anlık görüntüden gelir. Başka repository'ye ait oturum açılmaz.
+- **Raporlar (`#/repos/{id}/reports`, `#/reports/{id}`):**
+  - Dönem seçilerek rapor oluşturulur; arşiv durum ("Hazır" ya da "Anlatısız (kısmi)") ve özetle listelenir.
+  - Rapor sayfası kaydedilmiş görüntüyü gösterir: metrikler, karşılaştırma, sinyaller, anlatı (bölümler ve doğrulanmış kaynak bağlantıları) ve kaynaklar. Anlatı yoksa nedeni yazılır. "Markdown indir" bağlantısı vardır.
+  - Rapor ekranı modeli yeniden çağırmaz; sonraki senkronizasyonlar raporu değiştirmez.
 - **Chart.js:** Kütüphane `app/web/static/vendor/chartjs/` altında, 4.6.3 sürümüyle ve değiştirilmeden tutulur (MIT lisansı, kaynak ve özet: `SOURCE.md`). CSP yalnız aynı adresten betiğe izin verdiği için CDN kullanılmaz.
 - **Testler:**
   - JavaScript modülleri: `node --test tests/js/` (Node.js gerekir; `pytest` da Node varsa bunu çalıştırır).
