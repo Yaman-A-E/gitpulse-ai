@@ -301,6 +301,44 @@ tr:last-child td { border-bottom: none; }
   white-space: nowrap;
 }
 
+/* ---------------------------------------------------------------- repositories and sync */
+.panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+.panel-header h2 { margin: 0; }
+.field--inline { margin: 0; min-width: 200px; flex: 0 1 280px; }
+.form-message:empty { display: none; }
+.form-message { margin-top: 12px; }
+.form-error { color: var(--error); font-weight: 600; }
+.form-success { color: var(--ok); font-weight: 600; }
+.link-button {
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-align: left;
+}
+.repo-list > li.is-selected { box-shadow: inset 4px 0 0 var(--accent); padding-left: 12px; }
+.repo-list__main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.repo-list .muted { margin: 4px 0 0; font-size: 0.9rem; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.notice-text { color: var(--warning); font-weight: 600; }
+.link-row { margin-top: 12px; }
+.sync-progress:empty { display: none; }
+.sync-progress { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.result { border-radius: var(--radius); padding: 10px 12px; margin-bottom: 8px; }
+.result--ok { background: var(--ok-bg); }
+.result--warning { background: var(--warning-bg); }
+.result--error { background: var(--error-bg); }
+
 @media (max-width: 600px) {
   h1 { font-size: 1.35rem; }
   .page { padding: 16px 12px 24px; }

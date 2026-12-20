@@ -121,7 +121,7 @@ def test_javascript_unit_tests_pass_under_node() -> None:
     if node is None:
         pytest.skip("NOT_RUN: Node.js yok; tests/js testleri çalıştırılamadı.")
     completed = subprocess.run(  # noqa: S603 - fixed arguments, repository files only
-        [node, "--test", "tests/js/"],
+        [node, "--test", "--test-timeout=20000", "tests/js/"],
         cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", timeout=120, check=False,
     )  # fmt: skip
     assert completed.returncode == 0, completed.stdout[-3000:] + completed.stderr[-2000:]

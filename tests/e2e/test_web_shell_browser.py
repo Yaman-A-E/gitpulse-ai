@@ -29,7 +29,7 @@ def test_shell_renders_navigation_and_explains_a_missing_database(base_url: str)
     assert BROWSER is not None
     dom = dump_dom(BROWSER, f"{base_url}/#/")
     assert 'data-nav="home" aria-current="page"' in dom
-    assert "Servis durumu" in dom
+    assert "Repository ekle" in dom and "Listeden bir repository seçin" in dom
     assert "Veritabanına ulaşılamıyor" in dom  # the 503 is explained, not shown raw
     assert 'role="alert"' in dom and 'data-code="DATABASE_UNAVAILABLE"' in dom
     assert "Seçili repository yok" in dom

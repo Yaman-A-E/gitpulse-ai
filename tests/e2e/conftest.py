@@ -6,6 +6,7 @@ import pytest
 
 from app.core.config import Settings, load_settings
 from tests.conftest import SettingsFactory
+from tests.integration.conftest import ephemeral_db  # noqa: F401 - shared disposable test DB
 
 
 @pytest.fixture(scope="module")
