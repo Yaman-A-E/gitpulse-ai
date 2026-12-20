@@ -339,6 +339,29 @@ tr:last-child td { border-bottom: none; }
 .result--warning { background: var(--warning-bg); }
 .result--error { background: var(--error-bg); }
 
+/* ---------------------------------------------------------------- dashboard */
+.preset-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.period-line { color: var(--muted); }
+.kpi-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  margin-top: 8px;
+}
+.kpi {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+}
+.kpi__label { color: var(--muted); font-size: 0.9rem; margin: 0; }
+.kpi__value { font-size: 1.7rem; font-weight: 700; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.kpi__note { color: var(--muted); font-size: 0.8rem; margin: 0; }
+.chart-box { position: relative; height: 280px; width: 100%; }
+.chart-data { margin-top: 12px; }
+.chart-data summary { cursor: pointer; color: var(--accent); }
+.chart-data .table-wrap { margin-top: 8px; max-height: 320px; overflow-y: auto; }
+
 @media (max-width: 600px) {
   h1 { font-size: 1.35rem; }
   .page { padding: 16px 12px 24px; }

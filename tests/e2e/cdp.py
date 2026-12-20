@@ -121,8 +121,10 @@ class Browser:
         path = "/" + target["webSocketDebuggerUrl"].split("/", 3)[3]
         self._ws = _WebSocket("127.0.0.1", self._port, path)
         self._next_id = 0
+        self.events: list[dict[str, Any]] = []
         self.send("Page.enable")
         self.send("Runtime.enable")
+        self.send("Log.enable")
 
     def send(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         self._next_id += 1
@@ -130,6 +132,9 @@ class Browser:
         self._ws.send(json.dumps({"id": request_id, "method": method, "params": params or {}}))
         while True:
             message = json.loads(self._ws.receive())
+            if "method" in message and "id" not in message:
+                self.events.append(message)
+                continue
             if message.get("id") == request_id:
                 if "error" in message:
                     raise CdpError(f"{method}: {message['error']}")
@@ -153,10 +158,10 @@ class Browser:
         deadline = time.monotonic() + timeout
         while True:
             value = self.evaluate(
-                f"(() => {{ try {{ return {condition}; }} catch (e) {{ return false; }} }})()"
+                f"(() => {{ try {{ return !!({condition}); }} catch (e) {{ return false; }} }})()"
             )
             if value:
-                return value
+                return True
             if time.monotonic() > deadline:
                 raise CdpError(f"timed out waiting for: {condition}")
             time.sleep(0.1)
@@ -164,6 +169,20 @@ class Browser:
     def text(self, selector: str = "body") -> str:
         value = self.evaluate(f"document.querySelector({json.dumps(selector)})?.innerText ?? ''")
         return str(value)
+
+    def problems(self) -> list[str]:
+        """Console errors, uncaught exceptions and CSP violations seen so far."""
+        found: list[str] = []
+        for event in self.events:
+            method, params = event.get("method"), event.get("params", {})
+            if method == "Log.entryAdded" and params.get("entry", {}).get("level") == "error":
+                entry = params["entry"]
+                found.append(f"{entry.get('text', '')} {entry.get('url', '')}".strip())
+            elif method == "Runtime.exceptionThrown":
+                found.append(str(params.get("exceptionDetails", {}).get("text", "")))
+            elif method == "Runtime.consoleAPICalled" and params.get("type") == "error":
+                found.append(" ".join(str(a.get("value", "")) for a in params.get("args", [])))
+        return found
 
     def phone(self, width: int = 390, height: int = 844) -> None:
         self.send(
