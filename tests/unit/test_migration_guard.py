@@ -3,6 +3,8 @@
 TEST_PLAN DB-05/06/16 (no-connection parts), SAFE-012. The real ``alembic`` CLI runs in a
 subprocess with a sanitised environment from an empty directory, so neither the
 developer's shell nor the GitPulse ``.env`` is used. No test here reaches a database.
+
+Requirements also covered here: AT-13.
 """
 
 from __future__ import annotations

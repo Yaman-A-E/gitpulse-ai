@@ -4,6 +4,8 @@ WP-13; FR-028-FR-032, FR-039, TEST_PLAN UNIT-AN-01..08, API 07. A fixed data set
 records exactly on the period boundaries, merged and closed-unmerged pull requests, a
 draft, closed and open issues, a second repository with the same numbers and a partial
 sync is read through the real API.
+
+Requirements also covered here: NFR-005.
 """
 
 from __future__ import annotations

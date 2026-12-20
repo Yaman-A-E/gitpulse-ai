@@ -1,4 +1,7 @@
-"""Sync orchestration rules and the in-process runner without a database (WP-10)."""
+"""Sync orchestration rules and the in-process runner without a database (WP-10).
+
+Requirements also covered here: FR-022.
+"""
 
 from __future__ import annotations
 

@@ -2,6 +2,8 @@
 
 All GitHub traffic is simulated with ``tests/support/fake_github.py``; nothing leaves the
 machine. Waiting is recorded instead of slept.
+
+Requirements also covered here: FR-008, FR-014, FR-016, SEC-001, SEC-004.
 """
 
 from __future__ import annotations

@@ -3,6 +3,8 @@
 WP-10; TEST_PLAN SYNC-07, SYNC-08, SYNC-09, SYNC-14, SYNC-15 and the state machine test
 (queued -> running -> success|partial|failed; queued|running -> interrupted). GitHub is
 the fake; every test starts and ends with empty tables.
+
+Requirements also covered here: AT-02, FR-022.
 """
 
 from __future__ import annotations
