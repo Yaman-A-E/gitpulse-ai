@@ -2,6 +2,8 @@
 
 WP-11; TEST_PLAN UNIT-REL-01..04, SYNC-11, GH-F09, DB-FK special case. GitHub is the
 fake; every test starts and ends with empty tables.
+
+Requirements also covered here: AT-03.
 """
 
 from __future__ import annotations

@@ -5,7 +5,7 @@
 
 GitPulse AI, **herkese açık GitHub repository'lerinin** geliştirme geçmişini analiz etmek için tasarlanmış, Python tabanlı bir web uygulamasıdır. Commit, pull request (PR) ve issue kayıtlarını GitHub REST API aracılığıyla toplar; bu olaylardan ölçülebilir geliştirme sinyalleri, kaynaklı yapay zekâ yanıtları ve kalıcı dönemsel raporlar üretir.
 
-> **Proje durumu:** Bu README, [nihai mimari](ARCHITECTURE.md) ve [gereksinimlerin](docs/REQUIREMENTS.md) tarif ettiği **hedef ürünü** açıklar. Özelliklerin yalnızca bu dosyada yazılması, kodlandığı veya test edildiği anlamına gelmez. Çalışan uygulamanın kurulum/test durumu geliştirme tamamlandığında doğrulanarak güncellenmelidir.
+> **Proje durumu:** Bu sürümde [mimarideki](ARCHITECTURE.md) ve [gereksinimlerdeki](docs/REQUIREMENTS.md) bütün işlevler uygulanmış ve test edilmiştir (bkz. [Testler](#testler) ve [izlenebilirlik tablosu](docs/TRACEABILITY.md)). Uygulama Windows 11 + Docker Desktop üzerinde gerçek GitHub verisi ve GroqCloud modeliyle uçtan uca çalıştırılarak doğrulandı; macOS üzerinde çalıştırma ayrıca doğrulanmadı.
 
 ## Neden GitPulse AI?
 
@@ -99,8 +99,6 @@ Mimari, **modüler monolit** olarak tasarlanmıştır: `api`, `domain`, `db`, `s
 
 ## Kurulum ve yerel çalıştırma
 
-Aşağıdaki akış, uygulama dosyaları geliştirildikten ve gerekli kontroller uygulandıktan sonra geçerlidir; yalnız dokümanların bulunması çalıştırılabilir sistem olduğu anlamına gelmez.
-
 **Önkoşullar:** Docker Engine / Docker Desktop ve Compose, GitPulse kaynakları için boş bir localhost portu, GitHub API erişimi; AI özellikleri için geçerli Groq API anahtarı (OpenAI opsiyonu seçildiyse ilgili anahtar). Kullanılacak modelin adı ayrıca yapılandırılır.
 
 1. Repository kökünde çalıştığınızı doğrulayın; başka projenin dizininden işlem başlatmayın.
@@ -111,22 +109,33 @@ Aşağıdaki akış, uygulama dosyaları geliştirildikten ve gerekli kontroller
    python scripts/check_isolation.py
    ```
 
-4. Kontrol **PASS** döndürdüyse ve kaynak sahipliği doğrulandıysa **yalnız GitPulse** bileşenlerini başlatın:
+4. Kontrol **PASS** döndürdüyse **yalnız GitPulse** bileşenlerini aşağıdaki sırayla hazırlayın; **her adımdan önce** kontrolü yeniden çalıştırın ve `PASS` değilse durun:
 
    ```bash
-   docker compose -p gitpulse-ai -f compose.yaml --project-directory . up --build -d
+   docker compose -p gitpulse-ai -f compose.yaml --project-directory . build backend
+   python scripts/check_isolation.py
+   docker compose -p gitpulse-ai -f compose.yaml --project-directory . up -d db
+   python scripts/check_isolation.py
    ```
 
-5. Aynı güvenlik kapısı sağlanmışken `docs/DEPLOYMENT.md` içindeki **GitPulse hedefli ve DB kimliği doğrulanmış** Alembic migration sürecini uygulayın. Migration komutunun ayrıntıları orada tanımlıdır; rastgele host PostgreSQL'e bağlanmayın.
+5. Veritabanı şemasını yalnız GitPulse veritabanında oluşturun (Alembic, bağlanmadan önce hedefi ve veritabanı kimliğini denetler), sonra backend'i başlatın:
+
+   ```bash
+   docker compose -p gitpulse-ai -f compose.yaml --project-directory . run --rm --no-deps backend python -m alembic upgrade head
+   python scripts/check_isolation.py
+   docker compose -p gitpulse-ai -f compose.yaml --project-directory . up -d backend
+   ```
+
+   Ayrıntılar ve durdurma/yeniden başlatma: [DEPLOYMENT.md](docs/DEPLOYMENT.md) §5.
 6. Uygulamanın `http://127.0.0.1:8001` ve `http://127.0.0.1:8001/api/health` adreslerini kontrol edin. Port, GitPulse yapılandırmasında güvenle değiştirilmişse gerçek seçili localhost portunu kullanın.
 
 Bir kontrol başarısızsa komutları zorlayarak çalıştırmayın. **`docker compose down -v`, `docker volume prune`, `docker system prune` veya başka projenin container'ını durdurma** çözüm değildir.
 
-İzolasyon kontrolü henüz uygulanmamışsa Docker tarafındaki kurulum/çalıştırma adımlarına geçmeyin. Geliştirme aşamasında Docker gerektirmeyen statik ve mock testleri çalıştırılabilir.
+Docker gerektirmeyen testler ve geliştirme sunucusu için aşağıdaki "Docker gerektirmeyen yerel geliştirme" adımlarına bakın.
 
-### Geliştirici ortamı (mevcut aşama)
+### Uygulamanın bölümleri
 
-Şu anda depoda uygulama iskeleti, yapılandırma doğrulaması, tek biçimli API hata modeli, maskeli (redakte) loglama, `GET /api/health` uç noktası, izole Docker Compose tanımı (`compose.yaml`, `Dockerfile`), salt-okunur izolasyon ön kontrolü (`scripts/check_isolation.py`), güvenli PostgreSQL bağlantı katmanı + Alembic migration altyapısı, kanonik veritabanı şeması, salt-okunur GitHub REST istemcisi, repository ekleme/listeleme/ayrıntı API'si ile commit, pull request ve issue senkronizasyon servisleri, PR–commit ve issue–PR ilişkileri ve bunları tek bir çalıştırmada yöneten senkronizasyon orkestratörü ile senkronizasyonu başlatan ve durumunu sorgulayan API deterministik analiz uç noktaları (`overview`, `timeline`, `health-signals`, `compare`) kaynağa dayalı, geçmişi saklanan yapay zekâ sohbeti, değiştirilemeyen rapor arşivi (deterministik veri, kaynakları doğrulanan anlatı, Markdown dışa aktarma) ve web arayüzünün iskeleti, repository ekranı (ekleme, liste, seçim, senkronizasyon ve ilerleme) grafikli genel bakış, zaman çizelgesi ve ilişkiler, sağlık sinyalleri, dönem karşılaştırması, AI asistan ve rapor ekranları bulunur.
+Aşağıdaki bölümler uygulamanın her katmanını, gerçek davranışıyla birlikte anlatır: yapılandırma ve hata modeli, izole Docker Compose ve salt-okunur ön kontrol, güvenli PostgreSQL bağlantısı ve migration, veritabanı şeması, salt-okunur GitHub istemcisi, repository ve senkronizasyon, ilişkiler, analiz uç noktaları, kanıt seçimi, dil modeli bağlantısı, kaynağa dayalı sohbet, raporlar ve web arayüzü.
 
 **Veritabanı şeması (`app/db/models.py`, `migrations/versions/`):** Migration geçmişi `0001_baseline` (tablo içermez) ve `0002_canonical_schema` (10 tablo) revizyonlarından oluşur: `repositories`, `sync_runs`, `commits`, `pull_requests`, `issues`, `pr_commit_links`, `issue_pr_links`, `chat_sessions`, `chat_messages`, `reports`.
 
@@ -480,6 +489,11 @@ gitpulse-ai/
 ├── migrations/
 ├── scripts/check_isolation.py
 ├── tests/
+│   ├── unit/ api/ integration/   # pytest; integration için --gitpulse-db
+│   ├── e2e/                        # gerçek tarayıcı (-m e2e)
+│   ├── js/                         # node --test
+│   ├── live/                       # canlı GitHub/LLM (-m live)
+│   └── support/
 └── docs/
     ├── REQUIREMENTS.md
     ├── WORK_PACKAGES.md
@@ -488,23 +502,28 @@ gitpulse-ai/
     ├── API_CONTRACT.md
     ├── AI_AND_EVIDENCE.md
     ├── TEST_PLAN.md
+    ├── TRACEABILITY.md
     └── DEPLOYMENT.md
 ```
 
-`app/`, `migrations/`, `tests/`, `Dockerfile`, `compose.yaml`, `.env.example` ve `scripts/check_isolation.py` hedef uygulama geliştirilirken oluşturulacak dosyalardır. Doküman seti, bu dosyaların mevcut olduğu anlamına gelmez.
+Web arayüzü `app/web/` altındadır (`templates/index.html`, `static/js`, `static/css`, sürümü sabitlenmiş Chart.js `static/vendor/chartjs`).
 
-## Test ve tamamlanma ölçütü
+## Testler
 
-Çalışan ürünün kabulü için [WORK_PACKAGES.md](docs/WORK_PACKAGES.md) içindeki **WP-01–WP-28** tamamlanmalı ve [TEST_PLAN.md](docs/TEST_PLAN.md) içindeki testler doğrulanmalıdır.
+| Düzey | Komut | Gereken |
+|---|---|---|
+| Birim, API ve statik kontroller | `python -m pytest` | Yalnız Python (Node varsa JavaScript testleri de çalışır) |
+| Veritabanı entegrasyonu | `python -m pytest --gitpulse-db` | Docker Desktop ve `scripts/check_isolation.py` PASS; geçici, ayrı bir test PostgreSQL container'ı kullanılır |
+| JavaScript modülleri | `node --test tests/js/` | Node.js |
+| Gerçek tarayıcı | `python -m pytest -m e2e --gitpulse-db tests/e2e` | Chrome ya da Edge (+ veritabanı testleri için Docker) |
+| Canlı GitHub / dil modeli | `python -m pytest -m live tests/live` | İnternet; LLM için geçerli anahtar |
+| Kod kalitesi | `python -m ruff check .`, `python -m ruff format --check .`, `python -m mypy` | — |
 
-- Python/analitik birim testleri; API yanıt ve hata sözleşmesi testleri.
-- GitHub API sayfalama, rate limit, kısmi veri, nullable kayıtlar ve tekrar senkronizasyon testleri.
-- AI için kaynak ID doğrulaması, yetersiz kanıt, prompt injection ve yanlış kaynak üretimi testleri.
-- Ayrı GitPulse test veritabanıyla migration/transaction/immutable rapor testleri.
-- Tarayıcı kabul akışları: repository → sync → dashboard/timeline/compare → AI sohbet → rapor → arşiv → Markdown export.
-- Docker öncesi ve sonrası **başka projelerde değişiklik yapılmadığının** kaynak sahipliği ve durum bazında doğrulanması.
-
-`PASS`, `FAIL`, `BLOCKED` ve `NOT_RUN` ayrı statülerdir. Çalıştırılmamış canlı GitHub/LLM testi veya doğrulanmamış Docker izolasyonu **başarılı test diye raporlanmaz**.
+- Dış servis testleri varsayılan olarak sahte HTTP katmanıyla çalışır; canlı testler yalnız açıkça seçilince çalışır.
+- Tarayıcı testlerinde GitHub ve dil modeli sahtedir. Uygulamanın geri kalanı gerçektir: sayfa, API, veritabanı, CSP.
+- Uçtan uca kabul yolculuğu tek testtedir: repository → sync → dashboard/zaman çizelgesi/karşılaştırma/sağlık → sohbet → rapor → arşiv → dışa aktarma → yeniden başlatma → kalıcılık.
+- [TRACEABILITY.md](docs/TRACEABILITY.md) her gereksinim kimliğini onu anan test dosyalarına bağlar ve testlerden üretilir.
+- `PASS`, `FAIL`, `BLOCKED` ve `NOT_RUN` ayrı statülerdir. Çalıştırılmamış canlı test, Docker'sız ortamda atlanan veritabanı testi ya da Node/tarayıcı yokken atlanan test **başarılı sayılmaz**.
 
 ## Geliştirici dokümantasyonu
 
@@ -518,6 +537,7 @@ gitpulse-ai/
 | [API_CONTRACT.md](docs/API_CONTRACT.md) | 17 REST API endpoint'inin sözleşmesi |
 | [AI_AND_EVIDENCE.md](docs/AI_AND_EVIDENCE.md) | LLM, kanıt ve kaynak doğrulaması |
 | [TEST_PLAN.md](docs/TEST_PLAN.md) | Test matrisi ve kabul planı |
+| [TRACEABILITY.md](docs/TRACEABILITY.md) | Gereksinim → test izlenebilirliği |
 | [DEPLOYMENT.md](docs/DEPLOYMENT.md) | İzolasyon kontrollü işletim talimatı |
 
 ## Lisans ve katkı
@@ -526,4 +546,9 @@ Bu depoda bir `LICENSE` dosyası bulunmadığı sürece açık kaynak lisansı v
 
 ## Geliştirme durumuna ilişkin not
 
-Bu README, proje hedeflerini ve planlanan kurulum yöntemini tanımlar. Bir özellik yalnızca kaynak kod ve testlerle doğrulandığında tamamlanmış sayılır. Projenin farklı aşamalarında ilgili doğrulama sonuçları esas alınmalıdır.
+Bu sürüm 28 iş paketinin tamamını içerir. Doğrulama Windows 11 üzerinde yapıldı:
+- Python 3.12, Docker Desktop, PostgreSQL 16.
+- Başsız Chrome ile tarayıcı testleri.
+- Gerçek GitHub verisi ve GroqCloud `openai/gpt-oss-20b` ile canlı denemeler.
+
+macOS üzerinde uygulama ve tarayıcı denemesi yapılmadı. Bir özellik yalnız kaynak kodu ve testleri ile doğrulandığında tamamlanmış sayılır.

@@ -4,6 +4,8 @@ The page itself, its security headers and a static check of the JavaScript: text
 GitHub, the model or the user must never be turned into markup or code. The JavaScript
 modules have their own tests (``tests/js``, Node's built-in runner), run here when Node
 is installed and reported as NOT_RUN otherwise.
+
+Requirements also covered here: SEC-008.
 """
 
 from __future__ import annotations

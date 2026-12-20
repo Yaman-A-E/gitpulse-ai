@@ -1,4 +1,5 @@
 // AI Assistant and Reports screens with a fake API (WP-27; FR-040-057, FR-063, FR-064, FR-065).
+// Requirements also covered here: SEC-010 (the user is told what goes to the model).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 

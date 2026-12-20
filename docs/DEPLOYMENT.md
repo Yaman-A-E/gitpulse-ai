@@ -117,9 +117,9 @@ docker network ls
 
 ### 3.1 Uygulama arayüzü
 
-`WP-02` içinde `scripts/check_isolation.py` yazılacak. Bu script'in görevi **doğrulamak ve ihlalde durmak**; container oluşturmak, cleanup yapmak veya config onarmak değildir.
+`scripts/check_isolation.py` (WP-02) salt-okunur ön kontroldür. Görevi **doğrulamak ve ihlalde durmak**; container oluşturmak, cleanup yapmak veya config onarmak değildir.
 
-Önerilen çağrı (script uygulanınca):
+Çağrı:
 
 ```bash
 python scripts/check_isolation.py
@@ -275,7 +275,7 @@ url = URL.create(
 
 ## 5. Operasyon akışı — ön kontrol olmadan komut çalıştırma
 
-Aşağıdaki komutlar yalnız **uygulanmış `check_isolation.py` script'i PASS verdiğinde**, repo kökünde, sahipliği doğrulanmış GitPulse resources üzerinde ve gerekli konfigürasyonlar gerçek değerlerle doldurulduğunda uygulanır. Bunlar **yapılmış işlemlerin kaydı değil, gelecekteki işletim prosedürüdür**.
+Aşağıdaki komutlar yalnız **uygulanmış `check_isolation.py` script'i PASS verdiğinde**, repo kökünde, sahipliği doğrulanmış GitPulse resources üzerinde ve gerekli konfigürasyonlar gerçek değerlerle doldurulduğunda uygulanır. Aşağıdaki sıra bu sürümde Windows 11 + Docker Desktop üzerinde çalıştırılarak doğrulanmıştır; macOS üzerinde ayrıca doğrulanmamıştır.
 
 ### 5.1 Güvenli ilk kurulum
 
@@ -296,23 +296,27 @@ Aşağıdaki komutlar yalnız **uygulanmış `check_isolation.py` script'i PASS 
 # Salt okunur; önce repo kökünü ve doğru Docker context'i doğrula:
 python scripts/check_isolation.py
 
-# PASS sonrası yalnız GitPulse veritabanı:
+# PASS sonrası yalnız GitPulse backend imajı:
+docker compose -p gitpulse-ai -f compose.yaml --project-directory . build backend
+
+# Yeniden preflight, sonra yalnız GitPulse veritabanı:
+python scripts/check_isolation.py
 docker compose -p gitpulse-ai -f compose.yaml --project-directory . up -d db
 
 # Yeniden preflight: sahiplik/port/DB hedefi her adımda kontrol edilir.
 python scripts/check_isolation.py
 
-# DB identity guard ve Alembic env.py koruması uygulanmışsa:
+# Migration yalnız GitPulse backend imajından, DB kimlik denetimiyle:
 docker compose -p gitpulse-ai -f compose.yaml --project-directory . run --rm --no-deps backend python -m alembic upgrade head
 
 # Yeniden preflight:
 python scripts/check_isolation.py
 
-# Yalnız GitPulse backend (gerekli build varsa preflight sonrası):
-docker compose -p gitpulse-ai -f compose.yaml --project-directory . up --build -d backend
+# Yalnız GitPulse backend:
+docker compose -p gitpulse-ai -f compose.yaml --project-directory . up -d backend
 ```
 
-**Not:** `docker compose run --rm --no-deps backend ...` yalnız GitPulse'a ait geçici **backend** container'ı oluşturabilir; `--no-deps` yabancı servisi başlatmak için değildir. Migration sadece doğrulanmış `gitpulse_db` üzerinde yapılır. Backend image/entrypoint uygulamaya göre komutun Alembic'e yönlendirildiği test edilmelidir; çalıştırma yolu hazır değilse üstteki komut zorla denenmez. `--rm` yalnız bu tek ephemeral GitPulse container'ını temizler; DB volume'üne dokunmaz.
+**Not:** `docker compose run --rm --no-deps backend ...` yalnız GitPulse'a ait geçici **backend** container'ı oluşturabilir; `--no-deps` yabancı servisi başlatmak için değildir. Migration sadece doğrulanmış `gitpulse_db` üzerinde yapılır; Alembic ortamı bağlanmadan önce hedefi ve veritabanı kimliğini denetler, yanlış hedefte hiçbir şey değiştirmeden durur. `--rm` yalnız bu tek ephemeral GitPulse container'ını temizler; DB volume'üne dokunmaz.
 
 ### 5.2 Kontrol ve durum okuma
 

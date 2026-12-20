@@ -2,6 +2,8 @@
 
 WP-18; FR-040-FR-046, FR-048, FR-049, SEC-005-007. The language model is a fake that
 records what it was sent and answers whatever the test needs.
+
+Requirements also covered here: SEC-010.
 """
 
 from __future__ import annotations

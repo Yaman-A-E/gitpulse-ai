@@ -1,4 +1,7 @@
-"""Pull request sync without a database (WP-08): two reads, shared budget, outcomes."""
+"""Pull request sync without a database (WP-08): two reads, shared budget, outcomes.
+
+Requirements also covered here: FR-011.
+"""
 
 from __future__ import annotations
 

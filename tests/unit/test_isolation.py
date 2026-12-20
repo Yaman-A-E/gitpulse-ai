@@ -3,6 +3,8 @@
 No real Docker daemon is used. ``FakeDocker`` answers the preflight's read-only commands
 from an in-memory Docker state, so foreign projects, name collisions, occupied ports and
 unreachable daemons can be simulated without creating or touching any real resource.
+
+Requirements also covered here: AT-14, NFR-003.
 """
 
 from __future__ import annotations

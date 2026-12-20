@@ -1,4 +1,7 @@
-"""Commit sync without a database (WP-07): window, page stream and outcome rules."""
+"""Commit sync without a database (WP-07): window, page stream and outcome rules.
+
+Requirements also covered here: FR-009, FR-010.
+"""
 
 from __future__ import annotations
 
