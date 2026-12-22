@@ -13,7 +13,8 @@ One OpenAI-compatible ``POST {base}/chat/completions`` call with a strict JSON s
   above ``GITPULSE_LLM_MAX_INPUT_TOKENS`` (estimate) are refused before sending; a soft
   per-minute token budget (``GITPULSE_LLM_SOFT_TPM_BUDGET``) answers ``RATE_LIMITED``
   locally instead of waiting; at most ``GITPULSE_AI_MAX_RETRY`` retries, only for
-  temporary failures (429 with a short ``Retry-After``, 5xx, connection errors).
+  temporary failures (429 with a short ``Retry-After``, 5xx, connection errors, and a
+  single generation the provider rejected against the schema: ``json_validate_failed``).
 * **Secrets** - the key is only in the ``Authorization`` header; prompts, answers and keys
   are never logged (only provider, model, status, tokens and timing).
 """
@@ -291,6 +292,21 @@ def _error_code(response: httpx2.Response) -> str | None:
     return code if isinstance(code, str) and code.replace("_", "").isalnum() else None
 
 
+def _ran_out_of_tokens(response: httpx2.Response) -> bool:
+    """Whether a ``json_validate_failed`` only means the output limit ended the document.
+
+    The provider then reports it in ``failed_generation``; the same limit would end a new
+    generation the same way, so this is a truncated answer, not a retryable one.
+    """
+    try:
+        body = response.json()
+    except ValueError:
+        return False
+    error = body.get("error") if isinstance(body, dict) else None
+    failed = error.get("failed_generation") if isinstance(error, dict) else None
+    return isinstance(failed, str) and "max completion tokens" in failed.lower()
+
+
 class ChatCompletionsClient:
     """OpenAI-compatible chat completions over ``httpx2`` (Groq by default)."""
 
@@ -444,6 +460,15 @@ class ChatCompletionsClient:
                     raise LLMUpstreamError("server_error", status=status)
                 await self._sleep(1.0)
                 continue
+            if (
+                status == 400
+                and not last
+                and _error_code(response) == "json_validate_failed"
+                and not _ran_out_of_tokens(response)
+            ):
+                # The provider rejected one generation against the schema. That is a property
+                # of that single generation, not of the request: a new one usually passes.
+                continue
             raise self._client_error(response)
         raise LLMUpstreamError("retries_exhausted")  # pragma: no cover - loop always returns
 
@@ -457,6 +482,8 @@ class ChatCompletionsClient:
         if 300 <= status < 400:
             return LLMUpstreamError("redirect_refused", status=status)
         if status == 400 and _error_code(response) == "json_validate_failed":
+            if _ran_out_of_tokens(response):
+                return LLMBadOutput("truncated")
             return LLMBadOutput("schema_validation_failed")
         return LLMUpstreamError("request_rejected", status=status)
 

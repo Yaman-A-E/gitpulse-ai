@@ -52,12 +52,12 @@ dil modeli, Docker ve tarayıcı testleri ayrıca açıkça seçilerek çalışt
 | FR-038 | `tests/e2e/test_analysis_browser.py`, `tests/integration/test_timeline_compare_db.py`, `tests/js/analysis.test.mjs`, `tests/unit/test_timeline.py` |
 | FR-039 | `tests/e2e/test_analysis_browser.py`, `tests/e2e/test_dashboard_browser.py`, `tests/integration/test_analytics_db.py`, `tests/integration/test_health_db.py`, `tests/integration/test_report_basis_db.py`, `tests/integration/test_timeline_compare_db.py` (+3) |
 | FR-040 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/integration/test_evidence_db.py`, `tests/js/chat_reports.test.mjs` |
-| FR-041 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/integration/test_evidence_db.py`, `tests/js/chat_reports.test.mjs` |
+| FR-041 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/integration/test_evidence_db.py`, `tests/js/chat_reports.test.mjs`, `tests/unit/test_retrieval.py` |
 | FR-042 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/integration/test_evidence_db.py`, `tests/js/chat_reports.test.mjs` |
 | FR-043 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/js/chat_reports.test.mjs` |
-| FR-044 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/js/chat_reports.test.mjs` |
-| FR-045 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/js/chat_reports.test.mjs` |
-| FR-046 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/js/chat_reports.test.mjs` |
+| FR-044 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/js/chat_reports.test.mjs`, `tests/unit/test_llm_client.py` |
+| FR-045 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/js/chat_reports.test.mjs`, `tests/unit/test_answer_gate.py` |
+| FR-046 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/js/chat_reports.test.mjs`, `tests/unit/test_retrieval.py` |
 | FR-047 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_api_db.py`, `tests/js/chat_reports.test.mjs` |
 | FR-048 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_api_db.py`, `tests/integration/test_chat_service_db.py`, `tests/js/chat_reports.test.mjs`, `tests/unit/test_config.py`, `tests/unit/test_llm_client.py` |
 | FR-049 | `tests/e2e/test_chat_reports_browser.py`, `tests/integration/test_chat_service_db.py`, `tests/integration/test_evidence_db.py`, `tests/js/chat_reports.test.mjs` |

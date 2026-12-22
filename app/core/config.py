@@ -117,7 +117,7 @@ class Settings(BaseSettings):
     LLM_MODEL: str = DEFAULT_LLM_MODEL
     GITPULSE_LLM_TIMEOUT_SECONDS: Annotated[int, Field(gt=0, le=300)] = 30
     GITPULSE_LLM_MAX_INPUT_TOKENS: PositiveInt = 3500
-    GITPULSE_LLM_MAX_OUTPUT_TOKENS: PositiveInt = 768
+    GITPULSE_LLM_MAX_OUTPUT_TOKENS: PositiveInt = 2048
     GITPULSE_LLM_REPORT_MAX_OUTPUT_TOKENS: Annotated[int, Field(ge=256, le=8192)] = 1500
     GITPULSE_LLM_SOFT_TPM_BUDGET: PositiveInt = 6000
     GITPULSE_LLM_CONCURRENCY: Annotated[int, Field(ge=1, le=4)] = 1

@@ -219,7 +219,7 @@ Bu paket **hesaplama çıktısıdır**. LLM eksik sayı “tamamlamaz”, farkl�
 | `LLM_BASE_URL` | Groq için `https://api.groq.com/openai/v1` | Sağlayıcı URL allowlist'i ile tam eşleşme zorunlu; keyfî host, query, redirect reddedilir |
 | `LLM_MODEL` | Kullanılacak destekli model kimliği | Gerçek API ile doğrulanmış model; boşsa AI unavailable |
 | `GITPULSE_LLM_TIMEOUT_SECONDS` | Tek çağrının üst zamanı | Güvenli pozitif ve sınırlı değer |
-| `GITPULSE_LLM_MAX_OUTPUT_TOKENS` | Çıktı üst sınırı | Groq ilk kurulum örneği 768; model/sağlayıcıya göre doğrulanır |
+| `GITPULSE_LLM_MAX_OUTPUT_TOKENS` | Çıktı üst sınırı | Varsayılan 2048 (`gpt-oss` akıl yürütme token'ları da bu sınırdan harcanır; 768 ve 1500 uzun liste isteyen sorularda yetmedi; giriş sınırıyla toplamı dakikalık bütçenin içinde kalır); model/sağlayıcıya göre doğrulanır |
 | `GITPULSE_LLM_MAX_INPUT_TOKENS` | Soru + sistem + seçilmiş kanıt toplamı üst sınırı | İlk Groq örneği 3500; kanıt servisi çıktısı ek bütçeleme ile kırpılır |
 | `GITPULSE_LLM_SOFT_TPM_BUDGET` | Hesap düzeyindeki TPM limitinin altında uygulama içi yumuşak sınır | İlk örnek 6000, yönetilebilir; gerçek sağlayıcı limitini garanti etmez |
 | `GITPULSE_MAX_EVIDENCE` | Kanıt adedi | Varsayılan 25; kullanıcı artıramaz |
