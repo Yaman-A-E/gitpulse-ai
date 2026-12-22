@@ -58,3 +58,23 @@ def test_references_must_name_given_items() -> None:
     assert result.removed_sentences == 1
     # without a reference list only the number rule applies (999 occurs in the data)
     assert "999" in gate_answer(text, data_numbers, data_hashes).text
+
+
+def test_a_filtered_list_item_takes_its_number_with_it() -> None:
+    """FR-045: a numbered item that fails a check disappears whole; no bare "2." is left."""
+    numbers, hashes = allowed_tokens(["pr:12 pr:13 1 2 3 999"])
+    text = (
+        "Merge edilenler:\n1. PR #12 giriş akışı.\n2. PR #999 her şeyi düzeltti."
+        "\n3. PR #13 testler."
+    )
+    result = gate_answer(text, numbers, hashes, references=frozenset({12, 13}))
+    assert result.text == "Merge edilenler: 1. PR #12 giriş akışı. 3. PR #13 testler."
+    assert result.removed_sentences == 1
+    inline = gate_answer("Liste: 1. PR #999 eklendi. 2. PR #12 kaldı.", numbers, hashes,
+                         references=frozenset({12}))  # fmt: skip
+    assert inline.text == "2. PR #12 kaldı."
+    # a version number or a count at the end of a sentence still ends that sentence
+    assert (
+        gate_answer("Sürüm 2.1. Sonra 3 kayıt.", *allowed_tokens(["2.1 3"])).text
+        == "Sürüm 2.1. Sonra 3 kayıt."
+    )

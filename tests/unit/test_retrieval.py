@@ -64,9 +64,46 @@ def test_turkish_capital_i_and_suffixes() -> None:
     assert stem("commit") == "commit" and stem("değişiklikleri") == "değişiklik"
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "reponun durumu nasil",
+        "Reponun durumu nasıl?",
+        "repo nasıl gidiyor",
+        "Projenin genel durumu hakkında bilgi verir misin?",
+        "repository'nin son durumu",
+        "Give me an overview of the project status",
+        "son değişiklikler neler",
+        "Son iki haftada hangi PR'lar merge edildi?",
+        "Which pull requests were merged?",
+        "kaç issue kapandı",
+    ],
+)
+def test_general_questions_about_the_repository_use_recent_events(question: str) -> None:
+    """FR-041, FR-046: a question without a topic is answered from the most recent records
+    instead of an empty package, also when typed without Turkish letters."""
+    plan = plan_query(question)
+    assert plan.terms == () and not plan.has_criteria
+
+
+def test_stop_words_match_without_turkish_letters_but_topics_stay() -> None:
+    """FR-041: diacritics only matter for stop words; topic words are still searched."""
+    assert plan_query("login sayfasi nasil calisiyor").terms == ("login", "sayfa")
+    assert plan_query("Login sayfası nasıl çalışıyor?").terms == ("login", "sayfa")
+    assert plan_query("cache katmanının durumu").terms == ("cache", "katman")
+
+
+def test_apostrophe_suffixes_are_not_keywords() -> None:
+    """FR-041: "PR'daki" or "README'nin" give the word itself, not the suffix."""
+    plan = plan_query("README'nin içeriği ve parser'daki hata")
+    assert plan.terms == ("readme", "içeri", "parser", "hata")
+    assert plan_query("don't use dir listing").terms == ("don", "use", "dir", "listi")
+    assert plan_query("repository\u2019nin durumu").terms == ()  # typographic apostrophe
+
+
 def test_sql_looking_text_is_only_words() -> None:
     plan = plan_query("'; DROP TABLE commits; -- 100%_done")
-    assert plan.terms == ("drop", "table", "commi", "done")  # "commits" shortened by stem
+    assert plan.terms == ("drop", "table", "done")  # "commits" names a record type
 
 
 def _candidate(**changes: object) -> Candidate:

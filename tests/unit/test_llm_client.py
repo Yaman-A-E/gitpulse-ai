@@ -15,7 +15,7 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.config import LLMProvider
+from app.core.config import LLMProvider, Settings
 from app.domain.prompts import (
     CHAT_PROMPT_VERSION,
     CHAT_SYSTEM_V1,
@@ -289,6 +289,44 @@ def test_long_retry_after_is_answered_as_rate_limited() -> None:
     assert isinstance(error, LLMRateLimited)
     assert (error.status_code, error.code, error.retry_after_seconds) == (429, "RATE_LIMITED", 30)
     assert error.headers == {"Retry-After": "30"} and fake.sleeps == []
+
+
+def test_a_generation_rejected_by_the_provider_schema_check_is_retried_once() -> None:
+    """FR-044: one json_validate_failed is a single bad generation; the bounded retry asks
+    again, and a second failure is still a controlled LLM_BAD_OUTPUT, never a success."""
+    rejected = httpx2.Response(400, json={"error": {"code": "json_validate_failed"}})
+    fake = Fake(rejected, completion())
+    assert ask(client(fake)).value.answer
+    assert (len(fake.requests), fake.sleeps) == (2, [])
+    fake = Fake(rejected)
+    error = error_of(client(fake))
+    assert isinstance(error, LLMBadOutput) and error.reason == "schema_validation_failed"
+    assert len(fake.requests) == 2  # GITPULSE_AI_MAX_RETRY=1
+    other = Fake(httpx2.Response(400, json={"error": {"code": "invalid_request_error"}}))
+    assert isinstance(error_of(client(other)), LLMUpstreamError) and len(other.requests) == 1
+
+
+def test_a_document_ended_by_the_output_limit_is_truncated_and_not_retried() -> None:
+    """FR-044: the provider's "max completion tokens reached" is the output limit, not a bad
+    generation; asking again with the same limit would only spend the budget twice."""
+    cut = httpx2.Response(400, json={"error": {
+        "code": "json_validate_failed",
+        "failed_generation": "max completion tokens reached before generating a valid document",
+    }})  # fmt: skip
+    fake = Fake(cut, completion())
+    error = error_of(client(fake))
+    assert isinstance(error, LLMBadOutput) and error.reason == "truncated"
+    assert len(fake.requests) == 1
+
+
+def test_default_output_limit_leaves_room_for_reasoning_and_a_list() -> None:
+    """FR-044: 768 tokens ended long answers (a list of merged pull requests) before the
+    JSON was complete; the default output limit is 2048, inside the default budgets."""
+    fields = Settings.model_fields
+    output = fields["GITPULSE_LLM_MAX_OUTPUT_TOKENS"].default
+    assert output == 2048
+    assert (fields["GITPULSE_LLM_MAX_INPUT_TOKENS"].default + output
+            <= fields["GITPULSE_LLM_SOFT_TPM_BUDGET"].default)  # fmt: skip
 
 
 def test_retries_are_bounded() -> None:

@@ -7,6 +7,12 @@ The question is never executed or turned into SQL. It only yields
 * up to :data:`MAX_TERMS` keywords - words of at least 3 letters that are not stop words,
   long words shortened by :func:`stem` so that Turkish suffixes do not hide a match.
 
+Stop words are compared without Turkish diacritics (``nasil`` = ``nasıl``), so a question
+typed on a keyboard without Turkish letters is read the same way. General questions about
+the state of the repository ("reponun durumu nasıl", "give me an overview") carry no
+search word and therefore use the recent-events mode instead of an empty package; a
+suffix written after an apostrophe (``repository'nin``) is dropped, not used as a keyword.
+
 Candidates are ranked by a fixed, positive weighting (exact reference > title > text >
 recency), then by time and id, so the same data and question always give the same
 package. ``relevance`` is this ranking score in [0, 1], not a probability of truth.
@@ -185,8 +191,128 @@ STOP_WORDS = frozenset(
         "week",
         "month",
         "year",
+        # general questions about the repository as a whole: no topic to search for
+        "durum",
+        "durumu",
+        "durumda",
+        "durumunu",
+        "genel",
+        "genelde",
+        "özet",
+        "özeti",
+        "özetini",
+        "özetle",
+        "özetler",
+        "gidiyor",
+        "gidişat",
+        "gidişatı",
+        "reponun",
+        "repoda",
+        "repodaki",
+        "repodan",
+        "repoya",
+        "repoyu",
+        "reposu",
+        "projenin",
+        "projedeki",
+        "projeden",
+        "projeye",
+        "projeyi",
+        "çalışıyor",
+        "çalışır",
+        "anlat",
+        "anlatır",
+        "anlatırmısın",
+        "misin",
+        "mısın",
+        "musun",
+        "müsün",
+        "bilgi",
+        "bilgiler",
+        "ver",
+        "verir",
+        "verebilir",
+        "hakkında",
+        "şimdi",
+        "şuan",
+        "güncel",
+        "mevcut",
+        "lütfen",
+        "status",
+        "state",
+        "overview",
+        "summary",
+        "summarize",
+        "going",
+        "project",
+        "current",
+        "recent",
+        "latest",
+        "doing",
+        "tell",
+        "give",
+        "show",
+        "please",
+        "explain",
+        "describe",
+        "you",
+        "your",
+        # the kind of change or record asked about: as a search word these only match
+        # titles such as "Merge pull request #12", not the records themselves
+        "merge",
+        "merged",
+        "merges",
+        "edildi",
+        "edilen",
+        "edilmiş",
+        "birleşti",
+        "birleştirildi",
+        "birleştirilen",
+        "birleştirilmiş",
+        "açıldı",
+        "açılan",
+        "kapandı",
+        "kapanan",
+        "kapatıldı",
+        "kapatılan",
+        "opened",
+        "closed",
+        "pull",
+        "request",
+        "requests",
+        "prs",
+        "issue",
+        "issues",
+        "issuelar",
+        "commit",
+        "commits",
+        "commitler",
+        "kayıt",
+        "kayıtlar",
+        "iki",
+        "üç",
+        "dört",
+        "beş",
+        "kaç",
+        "liste",
+        "listele",
+        "listeler",
     }
 )
+
+# A suffix written after an apostrophe ("repository'nin", "PR'daki") is not a word of its own.
+# Both the ASCII apostrophe and the typographic one (U+2019) that phones often insert.
+_APOSTROPHE_SUFFIX = re.compile(r"(?<=[^\W_])['\u2019][^\W\d_]+")
+
+_PLAIN = str.maketrans("ıişğüöçâîû", "iisguocaiu")
+
+
+def _plain(word: str) -> str:
+    """A folded word without Turkish diacritics, only for the stop word check."""
+    return word.translate(_PLAIN)
+
+
+_PLAIN_STOP_WORDS = frozenset(_plain(w) for w in STOP_WORDS)
 
 
 @dataclass(frozen=True)
@@ -231,8 +357,8 @@ def plan_query(question: str) -> QueryPlan:
         lambda m: " " if m.group(0) in accepted else m.group(0), _NUMBER_REF.sub(" ", lowered)
     )
     terms: list[str] = []
-    for word in _WORD.findall(without_refs):
-        if len(word) < MIN_TERM_CHARS or word.isdigit() or word in STOP_WORDS:
+    for word in _WORD.findall(_APOSTROPHE_SUFFIX.sub("", without_refs)):
+        if len(word) < MIN_TERM_CHARS or word.isdigit() or _plain(word) in _PLAIN_STOP_WORDS:
             continue
         term = stem(word)
         if term in terms:

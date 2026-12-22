@@ -25,7 +25,9 @@ _URL = re.compile(r"(?:https?://|www\.)[^\s<>()\[\]{}\"']+", re.IGNORECASE)
 _NUMBER = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?(?![\w])")
 _HASH = re.compile(r"\b[0-9a-f]{7,40}\b", re.IGNORECASE)
 _REFERENCE = re.compile(r"(?:#|\b(?:pr|pull\s+request|issue)\s*#?\s*)(\d{1,10})\b", re.IGNORECASE)
-_SENTENCE = re.compile(r"(?<=[.!?…])\s+|\n+")
+# A list marker ("1. ", "12. ") stays with its item, so a filtered item does not leave a
+# bare number behind.
+_SENTENCE = re.compile(r"(?<=[.!?…])(?<!(?<![\w.])\d\.)(?<!(?<![\w.])\d\d\.)\s+|\n+")
 
 
 @dataclass(frozen=True)
